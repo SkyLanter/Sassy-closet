@@ -1,5 +1,6 @@
 import { categorySearchLabels } from "@/lib/categories";
 import { isValidMa, maLetter, normalizeMa } from "@/lib/ma";
+import { sortByPopular } from "@/lib/popular-rank";
 
 /** Customer search index — mã + titles only. Never invent rows. */
 export type LookSearchItem = {
@@ -87,6 +88,14 @@ export function toLookSearchItems(
     titleEn: look.titleEn,
     titleVn: look.titleVn,
   }));
+}
+
+/**
+ * Header suggestions keep the order they are given and stop at eight.
+ * Rank that list by Popular first so the eight hits are the popular ones.
+ */
+export function shopSearchIndex(looks: readonly LookSearchItem[]): LookSearchItem[] {
+  return toLookSearchItems(sortByPopular([...looks]));
 }
 
 export function firstSearchQueryParam(
