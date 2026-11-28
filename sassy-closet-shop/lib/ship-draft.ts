@@ -17,6 +17,11 @@ export const EMPTY_SHIP_DRAFT: ShipDraftFields = {
 
 export const SHIP_DRAFT_STORAGE_KEY = "sassy-closet-ship-draft-v1";
 
+/** One field is one line. CR/LF and Unicode line separators must not open a new City or Note. */
+function oneFieldLine(value: string): string {
+  return value.replace(/[\r\n\u0085\u2028\u2029]+/g, " ").trim();
+}
+
 export function composeShipDraftMessage(
   ma: string,
   status: ProductStatus,
@@ -24,10 +29,10 @@ export function composeShipDraftMessage(
 ): string {
   const intent = status === "hold" ? HOLD_ASK_LABEL : MESSAGE_ORDER;
   const lines = [`Mã ${ma} — ${intent}.`, SHIP_QUOTE + "."];
-  const name = fields.name.trim();
-  const address = fields.address.trim();
-  const city = fields.city.trim();
-  const note = fields.note.trim();
+  const name = oneFieldLine(fields.name);
+  const address = oneFieldLine(fields.address);
+  const city = oneFieldLine(fields.city);
+  const note = oneFieldLine(fields.note);
   if (name) {
     lines.push(`Name: ${name}`);
   }
