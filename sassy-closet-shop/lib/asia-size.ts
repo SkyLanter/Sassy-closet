@@ -31,6 +31,14 @@ export function isShopSize(value: string): value is ShopSize {
   return isAsiaSizeLetter(value) || isEuShoeSize(value);
 }
 
+/** One catalog cell may list several sizes: "S / L", "S, M", "38,36". */
+function sizeCellTokens(item: string | number): string[] {
+  return String(item)
+    .split(/[,;/|]+/)
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+}
+
 export function parseAsiaSizes(raw: unknown): ShopSize[] {
   if (raw === undefined || raw === null) {
     return [];
@@ -44,28 +52,29 @@ export function parseAsiaSizes(raw: unknown): ShopSize[] {
     if (typeof item !== "string" && typeof item !== "number") {
       continue;
     }
-    const rawText = String(item).trim();
-    const upper = rawText.toUpperCase();
-    // Asia main: accept exact letters OR extract from Taobao "S 建议80-90斤" / "M女【…】" / "XXL"
-    const asiaMatch = upper.match(/^(2XS|XXS|XS|XXL|2XL|3XL|S|M|L|XL)\b/) ??
-      upper.match(/\b(2XS|XXS|XS|XXL|2XL|3XL|S|M|L|XL)\b/);
-    let next: ShopSize | null = null;
-    if (asiaMatch) {
-      let letter = asiaMatch[1];
-      if (letter === "XXS") letter = "2XS";
-      if (letter === "XXL" || letter === "3XL") letter = "2XL";
-      if (isAsiaSizeLetter(letter)) {
-        next = letter;
+    for (const rawText of sizeCellTokens(item)) {
+      const upper = rawText.toUpperCase();
+      // Asia main: accept exact letters OR extract from Taobao "S 建议80-90斤" / "M女【…】" / "XXL"
+      const asiaMatch = upper.match(/^(2XS|XXS|XS|XXL|2XL|3XL|S|M|L|XL)\b/) ??
+        upper.match(/\b(2XS|XXS|XS|XXL|2XL|3XL|S|M|L|XL)\b/);
+      let next: ShopSize | null = null;
+      if (asiaMatch) {
+        let letter = asiaMatch[1];
+        if (letter === "XXS") letter = "2XS";
+        if (letter === "XXL" || letter === "3XL") letter = "2XL";
+        if (isAsiaSizeLetter(letter)) {
+          next = letter;
+        }
+      } else if (isEuShoeSize(rawText.replace(/[^0-9]/g, ""))) {
+        // Footwear secondary only — never invent US
+        next = rawText.replace(/[^0-9]/g, "") as ShopSize;
       }
-    } else if (isEuShoeSize(rawText.replace(/[^0-9]/g, ""))) {
-      // Footwear secondary only — never invent US
-      next = rawText.replace(/[^0-9]/g, "") as ShopSize;
+      if (!next || seen.has(next)) {
+        continue;
+      }
+      seen.add(next);
+      sizes.push(next);
     }
-    if (!next || seen.has(next)) {
-      continue;
-    }
-    seen.add(next);
-    sizes.push(next);
   }
   return sizes;
 }
