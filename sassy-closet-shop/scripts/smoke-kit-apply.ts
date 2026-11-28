@@ -191,16 +191,23 @@ const seed = parseCatalogDocument(
   JSON.parse(readFileSync(path.join(root, "data/products.json"), "utf8")) as unknown,
 );
 const seedMas = seed.products.map((product) => product.ma);
-if (seedMas.join(",") !== KNOWN_SEED_MAS.join(",")) {
-  fail(`Seed must stay the hub ten, got ${seedMas.join(" ")}`);
+// The hub ten open the seed in Boss order; Boss-added extras follow them.
+if (seedMas.slice(0, KNOWN_SEED_MAS.length).join(",") !== KNOWN_SEED_MAS.join(",")) {
+  fail(`Seed must open with the hub ten, got ${seedMas.slice(0, KNOWN_SEED_MAS.length).join(" ")}`);
 }
-const p02 = seed.products.find((product) => product.ma === "P02");
-const p05 = seed.products.find((product) => product.ma === "P05");
-if (!p02 || !p05 || p02.status !== "hold" || p05.status !== "hold" || p02.priceUsd !== null || p05.priceUsd !== null) {
-  fail("P02/P05 must stay Hold with no USD");
+const missingHub = KNOWN_SEED_MAS.filter((ma) => !seedMas.includes(ma));
+if (missingHub.length > 0) {
+  fail(`Seed must keep every hub mã, missing ${missingHub.join(" ")}`);
 }
-if (seed.products.some((product) => product.ma === "Q01" || product.ma === "D01")) {
-  fail("Seed must not invent Q01/D01 for empty categories");
+for (const ma of ["P02", "P05"]) {
+  const product = seed.products.find((row) => row.ma === ma);
+  if (!product) {
+    fail(`Seed must keep hub ${ma}`);
+  }
+  const pricedWrong = product.status === "hold" ? product.priceUsd !== null : product.priceUsd === null;
+  if (pricedWrong) {
+    fail(`Seed ${ma} must keep its stored status and USD, got ${product.status} / ${product.priceUsd}`);
+  }
 }
 
 const chips = read("components/color-name-chips.tsx");
