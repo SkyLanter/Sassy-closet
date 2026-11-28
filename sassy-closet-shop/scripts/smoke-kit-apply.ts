@@ -187,9 +187,8 @@ if (!uploadTooLargeError(5 * 1024 * 1024).includes("4.5 MB")) {
   fail("Oversize upload error must name the 4.5 MB cap");
 }
 
-const seed = parseCatalogDocument(
-  JSON.parse(readFileSync(path.join(root, "data/products.json"), "utf8")) as unknown,
-);
+const seedRaw = JSON.parse(readFileSync(path.join(root, "data/products.json"), "utf8")) as unknown;
+const seed = parseCatalogDocument(seedRaw);
 const seedMas = seed.products.map((product) => product.ma);
 // The hub ten open the seed in Boss order; Boss-added extras follow them.
 if (seedMas.slice(0, KNOWN_SEED_MAS.length).join(",") !== KNOWN_SEED_MAS.join(",")) {
@@ -199,14 +198,33 @@ const missingHub = KNOWN_SEED_MAS.filter((ma) => !seedMas.includes(ma));
 if (missingHub.length > 0) {
   fail(`Seed must keep every hub mã, missing ${missingHub.join(" ")}`);
 }
+if (typeof seedRaw !== "object" || seedRaw === null || !Array.isArray((seedRaw as { products?: unknown }).products)) {
+  fail("Seed must be a catalog document with a products array");
+}
+const seedRows = (seedRaw as { products: Record<string, unknown>[] }).products;
+// Read status + priceUsd as STORED, never from the parsed product: parseProduct
+// normalizes every hold row's priceUsd to null, so a parsed hold row can never
+// show a leftover USD and the "hold must not carry USD" check would never fire.
+const storedRow = (ma: string): Record<string, unknown> | undefined =>
+  seedRows.find((row) => typeof row.ma === "string" && row.ma.trim().toUpperCase() === ma);
 for (const ma of ["P02", "P05"]) {
-  const product = seed.products.find((row) => row.ma === ma);
-  if (!product) {
+  const row = storedRow(ma);
+  if (!row) {
     fail(`Seed must keep hub ${ma}`);
   }
-  const pricedWrong = product.status === "hold" ? product.priceUsd !== null : product.priceUsd === null;
-  if (pricedWrong) {
-    fail(`Seed ${ma} must keep its stored status and USD, got ${product.status} / ${product.priceUsd}`);
+  const status = row.status;
+  const priceUsd = row.priceUsd;
+  if (status !== "available" && status !== "hold" && status !== "sold") {
+    fail(`Seed ${ma} must store a known status, got ${String(status)}`);
+  }
+  if (priceUsd !== null && (typeof priceUsd !== "number" || !Number.isFinite(priceUsd))) {
+    fail(`Seed ${ma} must store a USD number or null, got ${String(priceUsd)}`);
+  }
+  if (status === "hold" && priceUsd !== null) {
+    fail(`Seed ${ma} is stored Hold but still carries USD ${priceUsd}; a hold row must not carry USD`);
+  }
+  if (status !== "hold" && priceUsd === null) {
+    fail(`Seed ${ma} is stored ${status} with no USD; a sellable row must carry its price`);
   }
 }
 
