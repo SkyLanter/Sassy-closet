@@ -13,7 +13,7 @@ test("a later photo of the chosen color is not snapped back to the first", async
   );
   assert.match(src, /current === target \? current : target/);
 
-  const { galleryIndexAfterColorChange } = await import("../lib/gallery-index.ts");
+  const { galleryIndexAfterColorChange } = await import("../lib/gallery-index");
   const reel = [
     { colorId: "cb0100" },
     { colorId: "cb0100" },
