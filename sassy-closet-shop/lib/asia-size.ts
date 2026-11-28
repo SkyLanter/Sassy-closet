@@ -45,7 +45,15 @@ export function parseAsiaSizes(raw: unknown): ShopSize[] {
       continue;
     }
     const rawText = String(item).trim();
-    const upper = rawText.toUpperCase();
+    // "2 XL", "2-XL", and "X-L" are the same letters as "2XL" and "XL".
+    // A space or hyphen must not leave the shorter letter (XL or L).
+    const upper = rawText
+      .toUpperCase()
+      .replace(/3[\s-]+XL\b/g, "3XL")
+      .replace(/2[\s-]+XL\b/g, "2XL")
+      .replace(/2[\s-]+XS\b/g, "2XS")
+      .replace(/\bX[\s-]+L\b/g, "XL")
+      .replace(/\bX[\s-]+S\b/g, "XS");
     // Asia main: accept exact letters OR extract from Taobao "S 建议80-90斤" / "M女【…】" / "XXL"
     const asiaMatch = upper.match(/^(2XS|XXS|XS|XXL|2XL|3XL|S|M|L|XL)\b/) ??
       upper.match(/\b(2XS|XXS|XS|XXL|2XL|3XL|S|M|L|XL)\b/);
