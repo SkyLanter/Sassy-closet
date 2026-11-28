@@ -9,7 +9,7 @@ test("opening another look drops the previous color and size", async () => {
   assert.match(src, /retainLookChoices\(product\.ma, choices\)/);
   assert.match(src, /<ProductGallery key=\{product\.ma\}/);
 
-  const { retainLookChoices } = await import("../lib/look-choices.ts");
+  const { retainLookChoices } = await import("../lib/look-choices");
   const carried = { ma: "A01", colorId: "ca0101", sizeLetter: "M" as const };
   const same = retainLookChoices("A01", carried);
   assert.equal(same, carried);
