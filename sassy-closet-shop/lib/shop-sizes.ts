@@ -12,3 +12,14 @@ export function collectShopSizes(
   }
   return ASIA_SIZE_LETTERS.filter((letter) => present.has(letter));
 }
+
+/**
+ * Size chips for the Looks list. Always the whole result list, not the active tab.
+ * A letter chosen on All must stay active inside a tab that has no look in that
+ * letter, so the grid can show the empty size state instead of every look in the tab.
+ */
+export function shopResultSizeOptions(
+  results: readonly { sizes: readonly AsiaSizeLetter[] }[],
+): AsiaSizeLetter[] {
+  return collectShopSizes(results);
+}

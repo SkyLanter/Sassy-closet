@@ -20,7 +20,7 @@ import { scrollChromeChildIntoView } from "@/lib/gallery-snap";
 import { collectionEmptyCopy, FEATURED_ALL_ARIA, lookCountLabel } from "@/lib/look-count";
 import { filterLooksByQuery, LOOK_SEARCH_TAB_EMPTY, shopSearchNeedle } from "@/lib/look-search";
 import { easeOutFast, slideDirection } from "@/lib/motion";
-import { collectShopSizes } from "@/lib/shop-sizes";
+import { shopResultSizeOptions } from "@/lib/shop-sizes";
 import type { MaLetter } from "@/lib/ma";
 import type { ShopLook } from "@/lib/shop-look";
 
@@ -59,10 +59,7 @@ export function FeaturedBoard({
     () => (filter === "all" ? searched : searched.filter((product) => product.type === filter)),
     [filter, searched],
   );
-  const sizeOptions = useMemo(
-    () => collectShopSizes(browsing ? searched : inCategory),
-    [browsing, inCategory, searched],
-  );
+  const sizeOptions = useMemo(() => shopResultSizeOptions(searched), [searched]);
   const activeSize = size && sizeOptions.includes(size) ? size : null;
   const visible = useMemo(() => {
     const filtered = activeSize
