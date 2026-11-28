@@ -6,6 +6,7 @@ import type { CatalogDocument, Product, ProductColor, ProductImageAsset } from "
 /**
  * Overlay incoming catalog.v1 onto a live document.
  * Matching mãs take the incoming row. A02 and A2 are the same mã.
+ * The kept row is stored under canonicalMaSpelling (A02), price unchanged.
  * Extra mãs on either side stay.
  * Does not invent mãs — both documents must already be parsed.
  */
@@ -38,7 +39,7 @@ export function mergeCatalogDocuments(
     if (!next) {
       throw new Error(`Merge lost mã ${ma}`);
     }
-    return next;
+    return next.ma === ma ? next : { ...next, ma };
   });
   return asCatalogDocument(products, incoming.settings, siteId());
 }
