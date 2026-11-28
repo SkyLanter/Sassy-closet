@@ -18,7 +18,7 @@ import { categoryAriaLabel, categoryFilterLabel, categorySectionId, TYPE_SLUGS }
 import { DEFAULT_SHOP_SORT, sortShopLooks, type ShopSortId } from "@/lib/fb-rank";
 import { scrollChromeChildIntoView } from "@/lib/gallery-snap";
 import { collectionEmptyCopy, FEATURED_ALL_ARIA, lookCountLabel } from "@/lib/look-count";
-import { filterLooksByQuery, LOOK_SEARCH_TAB_EMPTY, shopSearchNeedle } from "@/lib/look-search";
+import { filterLooksByQuery, LOOK_SEARCH_TAB_EMPTY, searchQuoteText, shopSearchNeedle } from "@/lib/look-search";
 import { easeOutFast, slideDirection } from "@/lib/motion";
 import { collectShopSizes } from "@/lib/shop-sizes";
 import type { MaLetter } from "@/lib/ma";
@@ -418,7 +418,7 @@ export function FeaturedBoard({
                 {...(needle.trim() && searched.length === 0
                   ? {
                       title: filter === "all" ? "Looks" : categoryFilterLabel(filter),
-                      body: `Không thấy “${needle.trim().slice(0, 40)}” · No results for “${needle.trim().slice(0, 40)}”.`,
+                      body: `Không thấy “${searchQuoteText(needle)}” · No results for “${searchQuoteText(needle)}”.`,
                     }
                   : activeSize && inCategory.length > 0
                     ? {
