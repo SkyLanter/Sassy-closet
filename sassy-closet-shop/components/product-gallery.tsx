@@ -9,6 +9,7 @@ import { FallibleLookPhoto, PlaceholderTile } from "@/components/product-image";
 import { cacheBustMediaSrc } from "@/lib/catalog-sha";
 import { colorShopLabel } from "@/lib/colors";
 import { displayTitle } from "@/lib/copy";
+import { galleryIndexAfterColorChange } from "@/lib/gallery-index";
 import { clampedReelIndexForColor, productGalleryReel } from "@/lib/gallery-reel";
 import { clampGalleryIndex, scrollCurrentChromeIntoView } from "@/lib/gallery-snap";
 import {
@@ -81,8 +82,10 @@ export function ProductGallery({
   const colorHasShots = colorId === null || selectedShots.length > 0;
 
   useLayoutEffect(() => {
-    const target = clampedReelIndexForColor(reel, colorId);
-    setIndex((current) => (current === target ? current : target));
+    setIndex((current) => {
+      const target = galleryIndexAfterColorChange(reel, colorId, current, clampedReelIndexForColor);
+      return current === target ? current : target;
+    });
   }, [colorId, reel]);
 
   useLayoutEffect(() => {
