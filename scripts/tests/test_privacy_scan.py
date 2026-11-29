@@ -146,3 +146,27 @@ def test_redact_cli_roundtrip(tmp_path):
 def test_repo_allowlist_entries_have_reasons():
     entries = ps.load_allowlist(str(Path(__file__).resolve().parents[2] / "data" / "privacy-allowlist.json"))
     assert entries and all(e["reason"].strip() for e in entries)
+
+
+def test_archive_binary_and_rename_are_hits(tmp_path):
+    """A binary diff and a 100% rename into out/archive/ have no +++ line, but the path is still a hit."""
+    binary = (
+        "diff --git a/out/archive/2026-11-28/costs.xlsx b/out/archive/2026-11-28/costs.xlsx\n"
+        "new file mode 100644\n"
+        "index 0000000..1111111\n"
+        "Binary files /dev/null and b/out/archive/2026-11-28/costs.xlsx differ\n"
+    )
+    rename = (
+        "diff --git a/notes/costs.md b/out/archive/costs.md\n"
+        "similarity index 100%\n"
+        "rename from notes/costs.md\n"
+        "rename to out/archive/costs.md\n"
+    )
+    for diff in (binary, rename):
+        hits = ps.scan_diff_text(diff, [])
+        assert [h.rule for h in hits if h.rule == "archive_path"]
+    folder = tmp_path / "out" / "archive"
+    folder.mkdir(parents=True)
+    (folder / "x.bin").write_bytes(b"\x00")
+    hits = ps.scan_path(str(tmp_path), [])
+    assert [h.rule for h in hits] == ["archive_path"]

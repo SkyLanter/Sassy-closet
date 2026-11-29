@@ -162,6 +162,19 @@ def archive_hit(rel: str) -> list[Hit]:
     return [Hit(rel, 0, "archive_path", "out/archive must never enter repo or bundle")] if ARCHIVE_PATH.search(rel) else []
 
 
+def _diff_git_b_path(line: str) -> str | None:
+    """b-path from `diff --git a/… b/…`. A binary file or a pure rename has no +++ line."""
+    prefix = "diff --git "
+    if not line.startswith(prefix):
+        return None
+    rest = line[len(prefix):]
+    mark = " b/"
+    i = rest.rfind(mark)
+    if i < 0 or not rest[:i].startswith("a/"):
+        return None
+    return rest[i + len(mark):]
+
+
 def scan_file_text(rel: str, txt: str, allow: list[dict]) -> list[Hit]:
     """Patches are scanned as diffs: only added lines, allowlisted by the path *inside* the patch."""
     if archive_hit(rel):
@@ -189,8 +202,10 @@ def scan_path(root: str, allow: list[dict]) -> list[Hit]:
                     continue
                 f = tf.extractfile(m)
                 txt = _decode(f.read()) if f else None
-                if txt is not None:
-                    hits += scan_file_text(m.name, txt, allow)
+                if txt is None:
+                    hits += archive_hit(m.name)
+                    continue
+                hits += scan_file_text(m.name, txt, allow)
         return hits
     if os.path.isfile(root):
         with open(root, "rb") as f:
@@ -204,8 +219,11 @@ def scan_path(root: str, allow: list[dict]) -> list[Hit]:
                 continue
             with open(p, "rb") as f:
                 txt = _decode(f.read())
-            if txt is not None:
-                hits += scan_file_text(os.path.relpath(p, root), txt, allow)
+            rel = os.path.relpath(p, root)
+            if txt is None:
+                hits += archive_hit(rel)
+                continue
+            hits += scan_file_text(rel, txt, allow)
     return hits
 
 
@@ -219,7 +237,12 @@ def scan_diff_text(diff: str, allow: list[dict], outer: str | None = None) -> li
     hits: list[Hit] = []
     cur, ln = None, 0
     for line in diff.splitlines():
-        if line.startswith("+++ "):
+        b = _diff_git_b_path(line)
+        if b is not None:
+            hits += archive_hit(b)
+        elif line.startswith("rename to "):
+            hits += archive_hit(line[len("rename to "):])
+        elif line.startswith("+++ "):
             cur = line[4:]
             cur = cur[2:] if cur.startswith("b/") else (None if cur == "/dev/null" else cur)
             if cur:
