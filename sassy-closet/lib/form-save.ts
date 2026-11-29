@@ -46,7 +46,7 @@ function parsePiecesField(raw: FormDataEntryValue | null): Piece[] {
   try {
     parsed = JSON.parse(text);
   } catch {
-    return [];
+    throw Object.assign(new Error("Danh sách màu không đúng định dạng."), { status: 400 });
   }
   if (!Array.isArray(parsed)) {
     throw Object.assign(new Error("Danh sách màu không đúng định dạng."), { status: 400 });
@@ -61,7 +61,7 @@ function parseKeepPhotosField(raw: FormDataEntryValue | null): string[] {
   try {
     parsed = JSON.parse(text);
   } catch {
-    return [];
+    throw Object.assign(new Error("Dữ liệu ảnh giữ không đúng định dạng."), { status: 400 });
   }
   if (!Array.isArray(parsed)) {
     throw Object.assign(new Error("Dữ liệu ảnh giữ không đúng định dạng."), { status: 400 });

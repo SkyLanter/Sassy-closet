@@ -170,7 +170,8 @@ async function writeSubmission(input: SaveInput): Promise<{
     size: input.size.trim(),
     color: input.color.trim(),
     color_note: input.color_note.trim(),
-    pieces: input.pieces,
+    // The desk posts pieces=[] and never loads them; an edit keeps the stored pieces.
+    pieces: input.pieces.length ? input.pieces : existing?.pieces ?? [],
     link: normalizeSourceLink(input.link),
     price: input.sell_usd.trim(),
     cost_cny: input.cost_cny.trim(),

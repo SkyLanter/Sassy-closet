@@ -84,6 +84,32 @@ describe("editing a mã keeps the copy the form does not show", { concurrency: 1
     assert.equal(second.caption_en, "");
     assert.equal(second.blurb_suggested, "");
   });
+
+  test("an edit that sends no pieces keeps the stored pieces", async () => {
+    const piece = { id: "p1", photos: [], suggested: ["Đỏ"], color: "Đỏ", note: "" };
+    const created = await saveSubmission(blankSave({ pieces: [piece] }));
+    await saveSubmission(blankSave({ existingMa: created.ma, color: "Kem" }));
+
+    const edited = await getSubmission(created.ma);
+    assert.ok(edited);
+    assert.deepEqual(edited.pieces, [piece]);
+  });
+
+  test("an edit that sends pieces replaces them; a new row does not inherit", async () => {
+    const piece = { id: "p1", photos: [], suggested: ["Đỏ"], color: "Đỏ", note: "" };
+    const created = await saveSubmission(blankSave({ pieces: [piece] }));
+
+    const replacement = { ...piece, id: "p2", color: "Xanh" };
+    await saveSubmission(blankSave({ existingMa: created.ma, pieces: [replacement] }));
+    const edited = await getSubmission(created.ma);
+    assert.ok(edited);
+    assert.deepEqual(edited.pieces, [replacement]);
+
+    const second = await saveSubmission(blankSave({ color: "Be" }));
+    const fresh = await getSubmission(second.ma);
+    assert.ok(fresh);
+    assert.deepEqual(fresh.pieces, []);
+  });
 });
 
 /** Write the copy straight into the store file: no intake form field sets it. */
