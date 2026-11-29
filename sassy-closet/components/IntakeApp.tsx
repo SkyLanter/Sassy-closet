@@ -373,7 +373,11 @@ export function IntakeApp({
       const existing = editingMa || (tab === "edit" ? loadedMa : null);
       const url = existing ? `/api/submissions/${encodeURIComponent(existing)}` : "/api/submissions";
       const response = await fetch(url, { method: existing ? "PATCH" : "POST", body: form });
-      const data = (await response.json()) as { submission?: Submission; error?: string };
+      if (response.status === 413) {
+        setError("Ảnh nặng quá — lưu ít ảnh hơn, rồi thêm ảnh bằng Sửa nha 💕");
+        return false;
+      }
+      const data = (await response.json().catch(() => ({}))) as { submission?: Submission; error?: string };
       if (!response.ok || !data.submission) {
         setError(data.error || "Chưa nhận được mã. Thử lại nha 🥺");
         return false;
