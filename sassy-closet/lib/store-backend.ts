@@ -33,7 +33,8 @@ export function emptyStore(): StoreFile {
   return {
     nextId: 1,
     submissions: [],
-    fx: { usd_cny: 6.71, updated: "2026-09-07" },
+    // Keep in lockstep with DEFAULT_FX in lib/pricing.ts (locked store rate 6.723).
+    fx: { usd_cny: 6.723, updated: "2026-09-07" },
   };
 }
 
@@ -251,7 +252,8 @@ export function parseStore(raw: string): StoreFile {
   return {
     nextId: safeNextId(rec.nextId, rec.submissions),
     submissions: rec.submissions,
-    fx: rec.fx ?? { usd_cny: 6.71, updated: "2026-09-07" },
+    // Keep in lockstep with DEFAULT_FX in lib/pricing.ts (locked store rate 6.723).
+    fx: rec.fx ?? { usd_cny: 6.723, updated: "2026-09-07" },
     on_hand: rec.on_hand,
   };
 }
