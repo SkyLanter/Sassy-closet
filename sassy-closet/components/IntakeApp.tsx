@@ -414,8 +414,9 @@ export function IntakeApp({
   async function confirmSave() {
     if (!confirm) return;
     const pending = confirm;
-    const ok = await save(pending.kind === "rename" ? pending.next : null, pending.ma);
-    if (ok) setConfirm(null);
+    await save(pending.kind === "rename" ? pending.next : null, pending.ma);
+    // Close on failure too: the dialog backdrop (z-[70]) covers intake-error.
+    setConfirm(null);
   }
 
   function toggleSize(value: string) { setSizes((current) => current.includes(value) ? current.filter((s) => s !== value) : [...current, value]); } function onKind(next: KindCode) {
@@ -443,8 +444,12 @@ export function IntakeApp({
     try {
       const response = await fetch(`/api/ma/${encodeURIComponent(code)}`);
       const data = (await response.json()) as MaLookup & { error?: string };
-      if (!response.ok || !data.staged) {
+      if (response.status === 404 || (response.ok && !data.staged)) {
         setFindMiss(true);
+        return;
+      }
+      if (!response.ok) {
+        setError(data.error ?? INTAKE_READ_VI);
         return;
       }
       setFindCard({
