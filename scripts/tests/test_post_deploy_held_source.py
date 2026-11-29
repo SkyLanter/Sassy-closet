@@ -86,6 +86,25 @@ def test_helper_canonicalises_an_override() -> None:
     assert held_mas.held_mas(" k3 s14 S006 q02 k03 ") == ["K03", "S14", "S06", "Q02"]
 
 
+def test_helper_refuses_a_non_ma_override() -> None:
+    for bad in ("S14,A24", "S14 A24,K03", "S14 x", "A100"):
+        try:
+            held_mas.held_mas(bad)
+        except ValueError as error:
+            assert "invalid mã" in str(error), bad
+        else:
+            raise AssertionError(f"accepted {bad!r}")
+    assert held_mas.held_mas("S14 A24") == ["S14", "A24"]
+
+
+def test_cli_exits_1_on_a_comma_override() -> None:
+    r = subprocess.run(["python3", str(ROOT / "scripts" / "held_mas.py")],
+                       capture_output=True, text=True,
+                       env={"PATH": "/usr/bin:/bin", "HELD_MAS": "S14,A24"})
+    assert r.returncode == 1 and r.stdout == ""
+    assert "HELD_MAS has an invalid mã 'S14,A24'" in r.stderr
+
+
 def test_cli_prints_the_list() -> None:
     r = subprocess.run(["python3", str(ROOT / "scripts" / "held_mas.py")],
                        capture_output=True, text=True, env={"PATH": "/usr/bin:/bin"})
