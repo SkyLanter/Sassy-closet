@@ -19,6 +19,7 @@ import {
 } from "@/lib/catalog-store";
 import { catalogExportFilename } from "@/lib/catalog-contract";
 import { normalizeMa, isValidMa } from "@/lib/ma";
+import { isOffLiveSell } from "@/lib/held-incomplete";
 import {
   asCatalogDocument,
   assertCanonicalSerializedCatalog,
@@ -333,7 +334,7 @@ export async function fetchIntakeStagedAction(): Promise<
     const items: IntakeSubmission[] = [];
     for (const entry of list) {
       const submission = sanitizeIntakeSubmission(entry);
-      if (submission && submission.status === "staged") {
+      if (submission && submission.status === "staged" && !isOffLiveSell(submission.ma)) {
         items.push(submission);
       }
     }
