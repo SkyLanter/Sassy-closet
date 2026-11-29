@@ -112,7 +112,8 @@ async function writeSubmission(input: SaveInput): Promise<{
     throw Object.assign(new Error("Loại đồ không đúng."), { status: 400 });
   }
   const store = await loadStore();
-  const mas = store.submissions.map((row) => row.ma);
+  // Retired codes stay taken: a renamed row's old mã must never be minted again.
+  const mas = store.submissions.flatMap((row) => [row.ma, ...(row.renamed_from ?? [])]);
   const existing = input.existingMa
     ? store.submissions.find((row) => normalizeMa(row.ma) === normalizeMa(input.existingMa!)) ??
       null
@@ -160,6 +161,8 @@ async function writeSubmission(input: SaveInput): Promise<{
     photoHashes.push(photo.hash);
   }
 
+  const renamedFrom = carryRenamedFrom(existing, ma);
+
   const base: Submission = {
     id: existing?.id ?? store.nextId,
     ma,
@@ -192,6 +195,7 @@ async function writeSubmission(input: SaveInput): Promise<{
     caption_en: existing?.caption_en ?? "",
     blurb_suggested: existing?.blurb_suggested ?? "",
     photo_link: `Documents/Sassy Closet/Photos/${ma}/`,
+    renamed_from: renamedFrom,
   };
   base.caption_vi = buildCaptionVi(base, store.fx.usd_cny);
 
@@ -387,4 +391,19 @@ function resolveSaveMa(input: {
     new Error("Mã mới: chữ P (ra P kế) hoặc đủ số kiểu P10 nha 💕"),
     { status: 400 },
   );
+}
+
+/** Create: []. Same-mã edit: keep the stored list. Rename: add the previous mã. */
+function carryRenamedFrom(existing: Submission | null, ma: string): string[] {
+  if (!existing) return [];
+  const next = normalizeMa(ma);
+  const out: string[] = [];
+  for (const code of [...(existing.renamed_from ?? []), existing.ma]) {
+    const value = normalizeMa(code);
+    if (value && value !== next && !out.includes(value)) out.push(value);
+  }
+  if (normalizeMa(existing.ma) === next) {
+    return (existing.renamed_from ?? []).filter((code) => normalizeMa(code) !== next);
+  }
+  return out;
 }
