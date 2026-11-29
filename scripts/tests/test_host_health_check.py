@@ -67,6 +67,22 @@ def test_held_pdp_live_is_fail(monkeypatch):
     assert s["overall"] == "FAIL" and "held S19" in s["fail"][0]
 
 
+def test_default_checks_every_held_ma_not_only_s19(monkeypatch):
+    # /m/S19 404 (fake default) but held S14 is live -> FAIL. Main gives PASS.
+    fake(monkeypatch, pages={"https://sassycloset.vercel.app/m/S14": (200, "S14", "")})
+    s = hh.run()
+    assert s["overall"] == "FAIL" and any("held S14" in x for x in s["fail"])
+    held = hh.default_held_mas()
+    assert "S19" in held and "S14" in held and "Q02" not in held
+
+
+def test_held_ma_override_checks_only_that_ma(monkeypatch):
+    fake(monkeypatch, pages={"https://sassycloset.vercel.app/m/S14": (200, "S14", "")})
+    assert hh.run(held_ma="S19")["overall"] == "PASS"
+    assert hh.main(["--held-ma", "S19"]) == 0
+    assert hh.main([]) == 2
+
+
 def test_s06_off_25_is_fail(monkeypatch):
     fake(monkeypatch, pages={"https://sassycloset.vercel.app/m/S06": (200, "$26 $250", "")})
     s = hh.run()
@@ -145,7 +161,7 @@ def test_main_http_exception_reports_fail_and_checks_other_host(monkeypatch, tmp
         url = req.full_url
         if url == "https://sassycloset.vercel.app/":
             raise http.client.BadStatusLine("HTTP/0.9")
-        if url.endswith("/m/S19"):
+        if "/m/" in url and not url.endswith("/m/S06"):
             raise hh.urllib.error.HTTPError(url, 404, "nf", {}, None)
         if url.endswith("/m/S06"):
             return Resp(200, S06_PAGE.encode())
