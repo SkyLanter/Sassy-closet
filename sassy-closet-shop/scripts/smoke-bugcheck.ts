@@ -27,8 +27,8 @@ const a01 = seed.products.find((product) => product.ma === "A01");
 if (!p02 || !p05 || !a01) {
   fail("Hub P02 / P05 / A01 missing");
 }
-if (p02.status !== "hold" || p02.priceUsd !== null || p05.status !== "hold" || p05.priceUsd !== null) {
-  fail("P02/P05 must stay Hold with no USD");
+if (p02.status !== "available" || p02.priceUsd !== 25 || p05.status !== "available" || p05.priceUsd !== 25) {
+  fail("P02 and P05 must stay available at the catalog $25");
 }
 
 const holdUsd = saveProductInCatalog(seed.products, "P05", {
