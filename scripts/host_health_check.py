@@ -5,7 +5,7 @@ For each of the two vercel.app sell hosts it reports:
   dns      resolves (getaddrinfo) -> ok / error text
   tls      TLS handshake on :443 with cert verification -> ok / error text
   status   HTTP status of GET /
-  held     every held mã PDP (scripts/held_mas.py, Q02 excluded) returns 404; --held-ma X checks only X
+  held     every held mã PDP (scripts/held_mas.py) returns 404; --held-ma X checks only X
   The held mã's share card and cover photo must also 404.
   s06      the S06 PDP (/m/S06) returns 200 and shows $25
 
@@ -72,9 +72,9 @@ def shows_price(body: str, usd: int) -> bool:
 
 
 def default_held_mas() -> list[str]:
-    """Every held mã from data/held.json (scripts/held_mas.py). Q02 is left to
-    the live smoke: its shop status is a Boss question (DD-held-2)."""
-    codes = [m for m in held_source.held_mas() if m not in held_source.OFF_SELL_ALWAYS]
+    """Every held mã from data/held.json (scripts/held_mas.py). Q02 is a
+    normal mã and is in this list only when held.json lists it."""
+    codes = list(held_source.held_mas())
     if not codes:
         raise ValueError("held list is empty")
     return codes
@@ -115,6 +115,11 @@ def check_host(host: str, held: list[str] | tuple[str, ...] = (HELD_MA,)) -> dic
     # One entry per check for every held mã (not only the last one in the loop).
     for key, b in bad_extra.items():
         r[key] = {"mas": list(held), "status": 404 if not b else "; ".join(b)}
+    if "Q02" not in held:
+        st, _, err = fetch(base + PDP.format(ma="Q02"))
+        if st not in (404, 200):
+            got = st if st is not None else err
+            r["problems"].append(f"Q02 PDP -> {got} (want 404 absent or 200 listed)")
     st, body, err = fetch(base + PDP.format(ma="S06"))
     ok = st == 200 and shows_price(body, S06_LOCK)
     r["s06_pdp"] = {"status": st if st is not None else err, "shows_25": ok}

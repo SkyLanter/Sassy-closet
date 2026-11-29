@@ -90,3 +90,21 @@ def test_held_share_card_or_photo_visible_fails(path, word):
     assert ("GET", path) in seen
     assert p.returncode == 1 and word in p.stdout
     assert any(l.startswith("FAIL") and path in l for l in p.stdout.splitlines())
+
+
+def test_unheld_q02_404_or_200_passes_and_other_status_fails():
+    absent, _ = _run(GOOD, held="k3")
+    assert absent.returncode == 0, absent.stdout
+    assert "/m/Q02 404 (absent, normal mã)" in absent.stdout
+    listed, _ = _run(dict(GOOD, **{"/m/Q02": (200, "x")}), held="k3")
+    assert listed.returncode == 0, listed.stdout
+    assert "/m/Q02 200 (listed, normal mã)" in listed.stdout
+    assert "HELD MÃ VISIBLE" not in listed.stdout
+    broken, _ = _run(dict(GOOD, **{"/m/Q02": (500, "x")}), held="k3")
+    assert broken.returncode == 1 and "expected 404 absent or 200 listed" in broken.stdout
+
+
+def test_held_q02_still_must_404():
+    p, _ = _run(dict(GOOD, **{"/m/Q02": (200, "x")}), held="k3 Q02")
+    assert p.returncode == 1 and "HELD MÃ VISIBLE" in p.stdout
+    assert "normal mã" not in p.stdout

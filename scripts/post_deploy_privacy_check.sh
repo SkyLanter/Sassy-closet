@@ -9,7 +9,7 @@
 # Usage: scripts/post_deploy_privacy_check.sh [--dry-run]
 #   --dry-run   list every check and its expected result; no network.
 # Env: INTAKE_BASE, SHOP_BASE, CHECK_TIMEOUT (default 20),
-#      HELD_MAS (space list; default = data/held.json heldIncomplete + neverList + Q02,
+#      HELD_MAS (space list; default = data/held.json heldIncomplete + neverList,
 #                the same list scripts/live_shop_smoke.sh checks).
 # Exit 0 only when every check PASSes.
 set -u
@@ -18,7 +18,7 @@ INTAKE="${INTAKE_BASE:-https://sassy-closet.vercel.app}"
 SHOP="${SHOP_BASE:-https://sassy-closet-shop.vercel.app}"
 T="${CHECK_TIMEOUT:-20}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
-# Held list from the one source (data/held.json + Q02), canonicalised by scripts/held_mas.py.
+# Held list from the one source (data/held.json), canonicalised by scripts/held_mas.py.
 HELD="$(HELD_MAS="${HELD_MAS:-}" python3 "$HERE/held_mas.py")" || { echo "FAIL  could not build held list"; exit 1; }
 OPEN="/api/export /api/submissions /api/ma/S06 /admin/shop"
 

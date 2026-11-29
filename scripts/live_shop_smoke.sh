@@ -7,7 +7,7 @@
 #   --dry-run       list every check; no network.
 #   --with-privacy  also run scripts/post_deploy_privacy_check.sh (GET-only by default).
 # Env: SHOP_HOSTS (space list, default both shop hosts), INTAKE_BASE,
-#      HELD_MAS (space list; default = data/held.json heldIncomplete + neverList + Q02),
+#      HELD_MAS (space list; default = data/held.json heldIncomplete + neverList),
 #      MIN_CATALOG (default 1), CHECK_TIMEOUT (default 20).
 # Exit 0 only when every check PASSes.
 # Held mãs must also 404 on /share/m/<mã> and /products/<mã>/cover.jpg.
@@ -26,8 +26,11 @@ INTAKE="${INTAKE_BASE:-https://sassy-closet.vercel.app}"
 T="${CHECK_TIMEOUT:-20}"; MIN="${MIN_CATALOG:-1}"
 # Intake home is the Nhung form (has a "Taobao link" label), so only cost field names count there.
 LEAK_RE='cost_cny|cost_usd|costCny|costUsd'
-# Held list from the one source (data/held.json + Q02), canonicalised by scripts/held_mas.py.
+# Held list from the one source (data/held.json), canonicalised by scripts/held_mas.py.
 HELD="$(HELD_MAS="${HELD_MAS:-}" python3 "$HERE/held_mas.py")" || { echo "FAIL  could not build held list"; exit 1; }
+# Q02 is a normal mã (Boss 2026-10-12). Held -> the held loop requires 404.
+# Not held -> 404 (absent, today) or 200 (a later approved listing) both PASS.
+Q02_HELD=0; case " $HELD " in *" Q02 "*) Q02_HELD=1;; esac
 
 if [ "$DRY" = 1 ]; then
   echo "DRY RUN (no network). shops=[$SHOPS] intake=$INTAKE"
@@ -39,6 +42,7 @@ if [ "$DRY" = 1 ]; then
       echo "CHECK GET  $s/share/m/$m -> 404 (held)"
       echo "CHECK GET  $s/products/$m/cover.jpg -> 404 (held)"
     done
+    [ "$Q02_HELD" = 1 ] || echo "CHECK GET  $s/m/Q02 -> 404 absent or 200 listed (normal mã, not held)"
   done
   echo "CHECK GET  $INTAKE/ -> 200, no cost/source field names"
   [ "$PRIV" = 1 ] && { echo "--- post_deploy_privacy_check.sh --dry-run ---"; WRITE_PROBES=0 "$HERE/post_deploy_privacy_check.sh" --dry-run; } \
@@ -61,6 +65,14 @@ for s in $SHOPS; do
     c=$(get "$s/share/m/$m"); [ "$c" = 404 ] && res ok "$s /share/m/$m 404 (held)" || res no "$s /share/m/$m held" "http $c - HELD SHARE CARD VISIBLE, tell Boss"
     c=$(get "$s/products/$m/cover.jpg"); [ "$c" = 404 ] && res ok "$s /products/$m/cover.jpg 404 (held)" || res no "$s /products/$m/cover.jpg held" "http $c - HELD PHOTO VISIBLE, tell Boss"
   done
+  if [ "$Q02_HELD" = 0 ]; then
+    c=$(get "$s/m/Q02")
+    case "$c" in
+      404) res ok "$s /m/Q02 404 (absent, normal mã)";;
+      200) res ok "$s /m/Q02 200 (listed, normal mã)";;
+      *)   res no "$s /m/Q02" "http $c - expected 404 absent or 200 listed";;
+    esac
+  fi
 done
 c=$(get "$INTAKE/"); f=$(grep -oiE "$LEAK_RE" "$TMP/body" | sort -u | tr '\n' ' ')
 if [ "$c" != 200 ]; then res no "intake home" "http $c"

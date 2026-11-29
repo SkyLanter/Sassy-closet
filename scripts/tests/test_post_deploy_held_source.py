@@ -26,7 +26,7 @@ ROBOTS = {"X-Robots-Tag": "noindex, nofollow, nosnippet"}
 
 def _held_codes() -> list[str]:
     data = json.loads(HELD_JSON.read_text(encoding="utf-8"))
-    return list(data["heldIncomplete"]) + list(data["neverList"]) + ["Q02"]
+    return list(data["heldIncomplete"]) + list(data["neverList"])
 
 
 def _serve(routes):
@@ -74,12 +74,16 @@ def _run(script: Path, routes, held: list[str] | None):
         srv.shutdown()
 
 
-def test_helper_reads_the_whole_held_list_and_q02() -> None:
+def test_helper_reads_the_whole_held_list_and_not_q02() -> None:
+    """Q02 is a normal mã (Boss 2026-10-12); only data/held.json makes it held."""
     codes = held_mas.held_mas()
     assert codes == list(dict.fromkeys(held_mas.norm_ma(code) for code in _held_codes()))
     assert len(codes) == len(_held_codes())
-    for code in ("S14", "V05", "A24", "Q02"):
+    for code in ("S14", "V05", "A24"):
         assert code in codes
+    assert "Q02" not in _held_codes()
+    assert "Q02" not in codes
+    assert not hasattr(held_mas, "OFF_SELL_ALWAYS")
 
 
 def test_helper_canonicalises_an_override() -> None:
@@ -119,6 +123,7 @@ def test_post_deploy_gate_checks_every_held_ma_in_dry_run() -> None:
     assert r.returncode == 0, r.stdout + r.stderr
     for code in held_mas.held_mas():
         assert f"/m/{code} -> 404" in r.stdout, code
+    assert "/m/Q02 -> 404 (held)" not in r.stdout
 
 
 def test_post_deploy_gate_fails_when_a_held_ma_outside_the_old_nine_is_live() -> None:
@@ -157,3 +162,5 @@ def test_live_smoke_checks_the_same_held_list() -> None:
     assert r.returncode == 0, r.stdout + r.stderr
     for code in held_mas.held_mas():
         assert f"/m/{code} -> 404" in r.stdout, code
+    assert "/m/Q02 -> 404 (held)" not in r.stdout
+    assert "/m/Q02 -> 404 absent or 200 listed (normal mã, not held)" in r.stdout
