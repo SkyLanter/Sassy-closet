@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { customerAdminProxyDecision } from "@/lib/customer-admin-closed";
+import { undecodablePathname } from "@/lib/encoded-path";
 import { encodeShopSearchHeader, SHOP_SEARCH_HEADER } from "@/lib/look-search";
 import { canonicalCategoryPath, canonicalMaPath } from "@/lib/ma-url";
 import { isShopPrivateSurface, PRIVATE_ROBOTS_TAG } from "@/lib/private-robots";
@@ -14,6 +15,20 @@ export function proxy(request: NextRequest) {
         "Cache-Control": "private, no-store, no-cache, max-age=0, must-revalidate",
         "CDN-Cache-Control": "private, no-store",
         "Vercel-CDN-Cache-Control": "private, no-store",
+        "X-Robots-Tag": PRIVATE_ROBOTS_TAG,
+      },
+    });
+  }
+  // A percent escape that cannot decode is not a page. Answer 404 here so the
+  // router never decodes the segment (which throws and becomes a 500).
+  if (undecodablePathname(pathname)) {
+    return new NextResponse("Not found", {
+      status: 404,
+      headers: {
+        "Cache-Control": "private, no-store, no-cache, max-age=0, must-revalidate",
+        "CDN-Cache-Control": "private, no-store",
+        "Vercel-CDN-Cache-Control": "private, no-store",
+        "Content-Type": "text/plain; charset=utf-8",
         "X-Robots-Tag": PRIVATE_ROBOTS_TAG,
       },
     });
