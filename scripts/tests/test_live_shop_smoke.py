@@ -5,6 +5,8 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import pytest
+
 SCRIPT = Path(__file__).resolve().parents[1] / "live_shop_smoke.sh"
 SENTINEL = "SENTINEL-VALUE-777"
 
@@ -75,3 +77,16 @@ def test_dry_run_no_network():
     p = subprocess.run(["bash", str(SCRIPT), "--dry-run", "--with-privacy"], capture_output=True, text=True,
                        env=dict(os.environ, SHOP_HOSTS="http://127.0.0.1:9", HELD_MAS="S006"))
     assert p.returncode == 0 and "/m/S06 -> 404" in p.stdout and "DRY RUN" in p.stdout
+    assert "/share/m/S06 -> 404" in p.stdout and "/products/S06/cover.jpg -> 404" in p.stdout
+
+
+@pytest.mark.parametrize("path,word", [
+    ("/share/m/S14", "HELD SHARE CARD VISIBLE"),
+    ("/products/S14/cover.jpg", "HELD PHOTO VISIBLE"),
+])
+def test_held_share_card_or_photo_visible_fails(path, word):
+    r = dict(GOOD, **{path: (200, "x")})      # /m/S14 stays 404 (unlisted)
+    p, seen = _run(r, held="S14")
+    assert ("GET", path) in seen
+    assert p.returncode == 1 and word in p.stdout
+    assert any(l.startswith("FAIL") and path in l for l in p.stdout.splitlines())

@@ -43,6 +43,7 @@ def test_all_healthy_pass(monkeypatch):
     assert s["overall"] == "PASS" and len(s["hosts"]) == 2 and not s["warn"]
     assert {r["host"] for r in s["hosts"]} == set(hh.VERCEL_HOSTS)
     assert all(r["s06_pdp"]["shows_25"] for r in s["hosts"])
+    assert all(r["held_share"]["status"] == 404 and r["held_cover"]["status"] == 404 for r in s["hosts"])
 
 
 def test_no_custom_domain_hosts():
@@ -81,6 +82,14 @@ def test_held_ma_override_checks_only_that_ma(monkeypatch):
     assert hh.run(held_ma="S19")["overall"] == "PASS"
     assert hh.main(["--held-ma", "S19"]) == 0
     assert hh.main([]) == 2
+
+
+@pytest.mark.parametrize("path,label", [("/share/m/S19", "share card"), ("/products/S19/cover.jpg", "cover photo")])
+def test_held_share_card_or_photo_live_is_fail(monkeypatch, path, label):
+    fake(monkeypatch, pages={"https://sassycloset.vercel.app" + path: (200, "S19", "")})
+    s = hh.run()
+    assert s["overall"] == "FAIL"
+    assert s["fail"] == [f"sassycloset.vercel.app: held S19 {label} {path} -> 200 (want 404)"]
 
 
 def test_s06_off_25_is_fail(monkeypatch):
@@ -161,7 +170,7 @@ def test_main_http_exception_reports_fail_and_checks_other_host(monkeypatch, tmp
         url = req.full_url
         if url == "https://sassycloset.vercel.app/":
             raise http.client.BadStatusLine("HTTP/0.9")
-        if "/m/" in url and not url.endswith("/m/S06"):
+        if ("/m/" in url and not url.endswith("/m/S06")) or url.endswith("/cover.jpg"):
             raise hh.urllib.error.HTTPError(url, 404, "nf", {}, None)
         if url.endswith("/m/S06"):
             return Resp(200, S06_PAGE.encode())

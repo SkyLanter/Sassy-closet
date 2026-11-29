@@ -10,6 +10,7 @@
 #      HELD_MAS (space list; default = data/held.json heldIncomplete + neverList + Q02),
 #      MIN_CATALOG (default 1), CHECK_TIMEOUT (default 20).
 # Exit 0 only when every check PASSes.
+# Held mãs must also 404 on /share/m/<mã> and /products/<mã>/cover.jpg.
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DRY=0; PRIV=0
@@ -33,7 +34,11 @@ if [ "$DRY" = 1 ]; then
   for s in $SHOPS; do
     echo "CHECK GET  $s/api/health -> 200 reading=blob, productCount>=$MIN"
     echo "CHECK GET  $s/m/S06 -> 200 shows \$25"
-    for m in $HELD; do echo "CHECK GET  $s/m/$m -> 404 (held)"; done
+    for m in $HELD; do
+      echo "CHECK GET  $s/m/$m -> 404 (held)"
+      echo "CHECK GET  $s/share/m/$m -> 404 (held)"
+      echo "CHECK GET  $s/products/$m/cover.jpg -> 404 (held)"
+    done
   done
   echo "CHECK GET  $INTAKE/ -> 200, no cost/source field names"
   [ "$PRIV" = 1 ] && { echo "--- post_deploy_privacy_check.sh --dry-run ---"; WRITE_PROBES=0 "$HERE/post_deploy_privacy_check.sh" --dry-run; } \
@@ -51,7 +56,11 @@ for s in $SHOPS; do
   rd=${r% *}; n=${r#* }
   { [ "$c" = 200 ] && [ "$rd" = blob ] && [ "$n" -ge "$MIN" ]; } && res ok "$s health reading=blob, catalog=$n" || res no "$s health" "http $c reading=$rd catalog=$n"
   c=$(get "$s/m/S06"); { [ "$c" = 200 ] && grep -q '\$25' "$TMP/body"; } && res ok "$s /m/S06 shows \$25" || res no "$s /m/S06 \$25" "http $c - S06 MUST BE \$25, tell Boss"
-  for m in $HELD; do c=$(get "$s/m/$m"); [ "$c" = 404 ] && res ok "$s /m/$m 404 (held)" || res no "$s /m/$m held" "http $c - HELD MÃ VISIBLE, tell Boss"; done
+  for m in $HELD; do
+    c=$(get "$s/m/$m"); [ "$c" = 404 ] && res ok "$s /m/$m 404 (held)" || res no "$s /m/$m held" "http $c - HELD MÃ VISIBLE, tell Boss"
+    c=$(get "$s/share/m/$m"); [ "$c" = 404 ] && res ok "$s /share/m/$m 404 (held)" || res no "$s /share/m/$m held" "http $c - HELD SHARE CARD VISIBLE, tell Boss"
+    c=$(get "$s/products/$m/cover.jpg"); [ "$c" = 404 ] && res ok "$s /products/$m/cover.jpg 404 (held)" || res no "$s /products/$m/cover.jpg held" "http $c - HELD PHOTO VISIBLE, tell Boss"
+  done
 done
 c=$(get "$INTAKE/"); f=$(grep -oiE "$LEAK_RE" "$TMP/body" | sort -u | tr '\n' ' ')
 if [ "$c" != 200 ]; then res no "intake home" "http $c"
