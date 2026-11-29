@@ -149,6 +149,9 @@ export function IntakeApp({
     setTbState("loading");
     setTbReason("");
     setError(null);
+    // A new lookup must not keep the last link's item or seller colors.
+    setTbItem(null);
+    setSellerColors([]);
     try {
       const response = await fetch("/api/taobao-lookup", {
         method: "POST",
@@ -167,13 +170,9 @@ export function IntakeApp({
         setTbState("ok");
         setNeedsResearch(false);
         // Seller SKU colors are seller truth — keep them marked, never translated.
-        setSellerColors((current) => {
-          const merged = [...current];
-          for (const color of item.colors) {
-            if (!colors.includes(color) && !merged.includes(color)) merged.push(color);
-          }
-          return merged;
-        });
+        setSellerColors(
+          item.colors.filter((color, index, all) => !colors.includes(color) && all.indexOf(color) === index),
+        );
         // Prefill cost from the seller's list ¥ (promo noted in the panel).
         if (item.listCny) {
           setCostCny(item.listCny);
@@ -1301,6 +1300,7 @@ function FindPanel({
           onChange={(event) => {
             const file = event.target.files?.[0];
             if (file) void onPhoto(file);
+            event.target.value = "";
           }}
         />
       </label>
