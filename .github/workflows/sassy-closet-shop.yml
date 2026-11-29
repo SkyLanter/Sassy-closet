@@ -6,11 +6,15 @@ on:
       - "sassy-closet-shop/**"
       - "data/held.json"
       - ".github/workflows/sassy-closet-shop.yml"
+      - "shared/**"
+      - "scripts/testdata/held-never-list-vectors.json"
   pull_request:
     paths:
       - "sassy-closet-shop/**"
       - "data/held.json"
       - ".github/workflows/sassy-closet-shop.yml"
+      - "shared/**"
+      - "scripts/testdata/held-never-list-vectors.json"
 
 jobs:
   check:
