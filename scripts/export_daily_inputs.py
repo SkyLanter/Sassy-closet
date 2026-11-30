@@ -3,7 +3,8 @@
 
 Allow-list only. Each item keeps exactly: mã code, live yes/no (shown on the
 shop: available or hold, as site-settings.ts isShopVisibleStatus), public $
-sell price (available-like mãs only; hold shows no $), held flag. Check outcomes keep only section name and
+sell price (available-like mãs only; hold shows no $), hold flag (shown at status hold, no $),
+held flag. A held.json mã is never live, even at status hold. Check outcomes keep only section name and
 status (no detail text). Nothing else from the inputs is copied: no Nhung ¥/$
 buy prices, no source links, no titles, photos or buyer data. The output is
 re-scanned for banned terms before it is written; any hit aborts with exit 2
@@ -117,8 +118,11 @@ def load_checks(path):
 
 
 def build(date, live, held, intake, overall, checks, visible=frozenset()) -> dict:
-    shown = set(live) | set(visible)
-    items = [{"ma": m, "live": m in shown, "sellUsd": live.get(m) if m in live else None, "held": m in held}
+    # Same rule as shopVisibleProducts: a held mã at status hold is hidden. An *available*
+    # held mã is still in `live`, so it still FAILs "held mã live".
+    shown = set(live) | (set(visible) - held)
+    items = [{"ma": m, "live": m in shown, "hold": m in shown and m not in live,
+              "sellUsd": live.get(m) if m in live else None, "held": m in held}
              for m in sorted(shown | held | intake)]
     snap = {"schema": SCHEMA, "date": date, "items": items,
             "counts": {"mas": len(items), "live": sum(i["live"] for i in items),
