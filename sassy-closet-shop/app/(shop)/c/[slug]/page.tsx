@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { catalogShaOf } from "@/lib/catalog-sha";
+import { getCatalogDocument } from "@/lib/products";
 import { CategoryLandingScroll } from "@/components/category-landing-scroll";
 import { ContentWaveHost } from "@/components/content-wave";
 import { FeaturedBoard } from "@/components/featured-board";
 import { categoryAriaLabel, categoryCopy, categoryFromSlug, categorySectionId, TYPE_SLUGS } from "@/lib/categories";
-import { getCatalogDocument, getCatalogTypes, getProducts } from "@/lib/products";
-import { catalogShaOf } from "@/lib/catalog-sha";
+import { getCatalogTypes, getProducts } from "@/lib/products";
 import { categoryJsonLd, categorySeo, notFoundSeo } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
