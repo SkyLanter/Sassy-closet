@@ -77,7 +77,8 @@ def test_old_snapshot_without_hold_key_behaves_as_before():
 def test_hold_s06_is_live_and_fails_lock(tmp_path):
     snap, _ = export_snapshot(tmp_path, [{"ma": "S06", "status": "hold", "priceUsd": 25}])
     item = _item(snap, "S06")
-    assert item["live"] is True and item["sellUsd"] is None
+    assert item["live"] is True and item["hold"] is True and item["sellUsd"] is None
+    assert d.S06_LOCK == 25
     sec = d.judge_snapshot(snap)
     assert sec["status"] == "FAIL"
     assert f"S06 off ${d.S06_LOCK} lock: None" in sec["fail"]
