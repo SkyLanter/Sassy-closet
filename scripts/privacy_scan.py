@@ -236,6 +236,10 @@ def scan_git_diff(rng: str, repo: str, allow: list[dict]) -> list[Hit]:
 def scan_diff_text(diff: str, allow: list[dict], outer: str | None = None) -> list[Hit]:
     hits: list[Hit] = []
     cur, ln = None, 0
+    # `+++ ` is a file header before the first `@@` of a file (a bare `+++ ` patch with no
+    # `--- ` counts), or, in non-git output, right after `--- `. Inside a git hunk an added
+    # line "++ x" also reads "+++ x" and is content.
+    git_style, in_header, prev = False, True, ""
     seen_archive: set[str] = set()  # header, `rename to` and +++ can name the same path
 
     def arc(p: str) -> list[Hit]:
@@ -245,17 +249,20 @@ def scan_diff_text(diff: str, allow: list[dict], outer: str | None = None) -> li
         return archive_hit(p)
 
     for line in diff.splitlines():
+        if line.startswith("diff --git "):
+            git_style, in_header = True, True
         b = _diff_git_b_path(line)
         if b is not None:
             hits += arc(b)
         elif line.startswith("rename to "):
             hits += arc(line[len("rename to "):])
-        elif line.startswith("+++ "):
+        elif line.startswith("+++ ") and (in_header or (prev.startswith("--- ") and not git_style)):
             cur = line[4:]
             cur = cur[2:] if cur.startswith("b/") else (None if cur == "/dev/null" else cur)
             if cur:
                 hits += arc(cur)
         elif line.startswith("@@"):
+            in_header = False
             m = re.search(r"\+(\d+)", line)
             ln = int(m.group(1)) if m else 0
         elif line.startswith("+") and cur:
@@ -264,6 +271,7 @@ def scan_diff_text(diff: str, allow: list[dict], outer: str | None = None) -> li
             else:
                 hits += scan_text(cur, line[1:], allow, [ln])
             ln += 1
+        prev = line
     return hits
 
 
