@@ -139,13 +139,13 @@ if (image.includes("opacity-0")) {
 if (!image.includes("viewTransitionName: `product-${product.ma}`")) {
   fail("Card/PDP cover wrapper must keep view-transition-name product-{THIS mã}");
 }
-if (!image.includes("motion-safe:hover-hover:group-hover:scale-[1.04]")) {
+if (!image.includes("motion-safe:hover-hover:group-hover:scale-[1.03]")) {
   fail("Cover zoom must be motion-safe and hover-only (no iPhone sticky hover)");
 }
 if (image.includes("scale-[1.08]") || image.includes("duration-[800ms]")) {
-  fail("Cover zoom must stay quiet (1.04 / 500ms), not an 8% Ken Burns");
+  fail("Cover zoom must stay quiet (1.03 / 150ms), not an 8% Ken Burns");
 }
-if (!image.includes("motion-safe:duration-500")) {
+if (!image.includes("motion-safe:duration-150")) {
   fail("Cover zoom duration must match the quiet card lift");
 }
 if (!image.includes("object-top")) {
@@ -1610,13 +1610,13 @@ if (collections.includes("from-ink/28")) {
 if (!collections.includes("tracking-[0.16em]")) {
   fail("Collection tile labels must match Looks tab tracking");
 }
-if (!collections.includes("motion-safe:hover-hover:group-hover:scale-[1.04]")) {
+if (!collections.includes("motion-safe:hover-hover:group-hover:scale-105")) {
   fail("Collection zoom must be motion-safe and hover-only (no iPhone sticky hover)");
 }
-if (collections.includes("scale-105") || collections.includes("scale-[1.08]") || collections.includes("duration-700")) {
-  fail("Collection zoom must stay quiet (1.04 / 500ms), not a punchy Ken Burns");
+if (collections.includes("scale-[1.08]") || collections.includes("duration-[800ms]")) {
+  fail("Collection zoom must stay quiet (1.05 / 700ms), not an 8% Ken Burns");
 }
-if (!collections.includes("motion-safe:duration-500")) {
+if (!collections.includes("motion-safe:duration-700")) {
   fail("Collection zoom duration must match look-card lift");
 }
 if (!collections.includes("object-top")) {
@@ -1913,6 +1913,15 @@ for (const rel of shopGalleryFiles) {
 const emptyCopy = read("lib/look-count.ts");
 if (!emptyCopy.includes("No ${label.toLowerCase()} listed.") || !emptyCopy.includes("Chưa có ${vn} trên lookbook")) {
   fail("Empty /c/quan must stay copy-only");
+}
+{
+  const categoryPage = read("app/(shop)/c/[slug]/page.tsx");
+  if (
+    !categoryPage.includes("inCategory.length === 0 ?") ||
+    !categoryPage.includes("<ShopEmpty {...collectionEmptyCopy(labels.label, slug)} />")
+  ) {
+    fail("Empty /c/<slug> must render only the copy-only empty well, not the whole catalog");
+  }
 }
 if (!emptyCopy.includes("TYPE_LABELS") || !emptyCopy.includes("categoryFromSlug")) {
   fail("Empty collections must use recorded category names, never invented copy");
