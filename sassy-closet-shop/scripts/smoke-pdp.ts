@@ -230,7 +230,7 @@ const honestEmpty = toShopLook({
   ...seed.products.find((product) => product.ma === "A01")!,
   sizes: ["均码", "L", "2xs", "XXL"] as never,
 });
-if (honestEmpty.sizes.join(" ") !== "2XS L") {
+if (honestEmpty.sizes.join(" ") !== "2XS L 2XL") {
   fail("均码 and non-Asia tokens stay off the chip row; letters stay on the 2XS–2XL scale");
 }
 if (toShopLook({ ...seed.products.find((product) => product.ma === "H01")!, sizes: ["均码"] as never }).sizes.length !== 0) {
@@ -320,8 +320,8 @@ if (
 if (categoryAriaLabel("A") !== "Áo · Tops" || FEATURED_ALL_ARIA !== "Tất cả · All") {
   fail("Category and All filter aria must stay bilingual from recorded names");
 }
-if (categoryAriaLabel("Q") !== "Quần · Bottoms") {
-  fail("Q must stay Bottoms");
+if (categoryAriaLabel("Q") !== "Quần · Pants") {
+  fail("Q must stay Pants");
 }
 if (categoryAriaLabel("V") !== "Váy · Skirts") {
   fail("V must stay Skirts");
@@ -332,8 +332,8 @@ if (categoryAriaLabel("D") !== "Đầm · Dresses") {
 if (categoryAriaLabel("K") !== "Áo khoác · Jackets") {
   fail("K must stay Jackets");
 }
-if (categoryAriaLabel("G") !== "Giày cao gót 35–41 · Shoes/High heels 35–41") {
-  fail("G must stay Shoes/High heels 35–41");
+if (categoryAriaLabel("G") !== "Giày · Shoes") {
+  fail("G must stay Shoes");
 }
 if (categoryAriaLabel("B") !== "Túi · Bags") {
   fail("B must stay Bags");
@@ -341,8 +341,8 @@ if (categoryAriaLabel("B") !== "Túi · Bags") {
 if (categoryAriaLabel("P") !== "Phụ kiện · Accessories") {
   fail("P must stay Accessories");
 }
-if (categoryAriaLabel("H") !== "Phụ kiện tóc · Hair accessories") {
-  fail("H must stay Hair accessories");
+if (categoryAriaLabel("H") !== "Tóc · Hair") {
+  fail("H must stay Hair");
 }
 if (categoryAriaLabel("J") !== "Trang sức · Jewelry") {
   fail("J must stay Jewelry");
