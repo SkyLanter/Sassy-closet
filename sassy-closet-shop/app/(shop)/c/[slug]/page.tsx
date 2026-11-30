@@ -4,7 +4,8 @@ import { CategoryLandingScroll } from "@/components/category-landing-scroll";
 import { ContentWaveHost } from "@/components/content-wave";
 import { FeaturedBoard } from "@/components/featured-board";
 import { categoryAriaLabel, categoryCopy, categoryFromSlug, categorySectionId, TYPE_SLUGS } from "@/lib/categories";
-import { getCatalogTypes, getProducts } from "@/lib/products";
+import { getCatalogDocument, getCatalogTypes, getProducts } from "@/lib/products";
+import { catalogShaOf } from "@/lib/catalog-sha";
 import { categoryJsonLd, categorySeo, notFoundSeo } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
@@ -26,7 +27,10 @@ export async function generateMetadata({
     return notFoundSeo();
   }
   const products = await getProducts();
-  return categorySeo(type, products.filter((product) => product.type === type).length);
+  const document = await getCatalogDocument();
+  const version = document.updatedAt?.trim() || catalogShaOf(document);
+  const lookCount = products.filter((product) => product.type === type).length;
+  return categorySeo(type, lookCount, version);
 }
 
 export default async function CategoryPage({

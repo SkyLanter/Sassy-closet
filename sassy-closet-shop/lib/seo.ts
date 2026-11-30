@@ -102,15 +102,17 @@ export function rootSeo(): Metadata {
   };
 }
 
+/** Share image path plus ?v=<catalog version>, so a crawler that caches per URL re-fetches after a catalog change. */
+function withShareVersion(path: string, version?: string): string {
+  const token = version?.trim();
+  return token ? `${path}?v=${encodeURIComponent(token)}` : path;
+}
+
 function productShareImages(
   product: ShopLook,
   version?: string,
 ): NonNullable<Metadata["openGraph"]>["images"] {
-  const token = version?.trim();
-  const path = token
-    ? `/share/m/${product.ma}?v=${encodeURIComponent(token)}`
-    : `/share/m/${product.ma}`;
-  return shareImage(path, productOgAlt(product));
+  return shareImage(withShareVersion(`/share/m/${product.ma}`, version), productOgAlt(product));
 }
 
 export function productSeo(product: ShopLook, version?: string): Metadata {
@@ -143,13 +145,13 @@ export function productSeo(product: ShopLook, version?: string): Metadata {
   };
 }
 
-export function categorySeo(type: MaLetter, lookCount?: number): Metadata {
+export function categorySeo(type: MaLetter, lookCount?: number, version?: string): Metadata {
   const { label } = categoryCopy(type);
   const slug = categorySlug(type);
   const description = categoryShareDescription(type, lookCount);
   const canonical = shopCanonical(`/c/${slug}`);
   const ogTitle = `${label} · ${SITE.name}`;
-  const images = shareImage(`/share/c/${slug}`, ogTitle);
+  const images = shareImage(withShareVersion(`/share/c/${slug}`, version), ogTitle);
   return {
     title: label,
     description,
