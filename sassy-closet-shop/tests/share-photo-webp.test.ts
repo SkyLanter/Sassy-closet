@@ -28,7 +28,10 @@ test("a webp cover on blob loads for the share card", async () => {
     {
       requestUrl: "https://shop.example/share/m/A15",
       fetchImpl: async () =>
-        new Response(webp, { status: 200, headers: { "content-type": "image/webp" } }),
+        new Response(Uint8Array.from(webp), {
+          status: 200,
+          headers: { "content-type": "image/webp" },
+        }),
     },
   );
   assert.equal(photo?.mime, "image/webp");
