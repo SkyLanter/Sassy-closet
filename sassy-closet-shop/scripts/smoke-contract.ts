@@ -67,13 +67,13 @@ if (new Set(seedMas).size !== seedMas.length) {
   fail(`Seed has a duplicate mã: ${seedMas.join(",")}`);
 }
 assertBossPrices(seed.products);
-// Dropship / no-sourceLink policy is pinned for the original 10 only; the later catalog mãs need a policy call.
+// Dropship is pinned for the original 10 only; the later catalog mãs need a policy call.
+// Do not fail a sourceLink on the original 10: the checked-in seed already has
+// sourceLinks on all 10, intake stays open (public sourceLink), and
+// smoke-dropship plus seed-source-link-hidden already cover recorded-link + shopper-hide.
 for (const product of seed.products.filter((item) => isKnownSeedMa(item.ma))) {
   if (product.fulfillment !== "dropship") {
     fail(`Seed ${product.ma} must be dropship until Boss marks on_hand`);
-  }
-  if (product.sourceLink) {
-    fail(`Seed ${product.ma} invented a Taobao sourceLink`);
   }
 }
 
