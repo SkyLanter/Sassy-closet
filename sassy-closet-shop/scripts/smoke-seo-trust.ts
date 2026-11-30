@@ -57,10 +57,10 @@ if (root.robots && typeof root.robots === "object" && "index" in root.robots) {
 if (
   !root.appleWebApp ||
   typeof root.appleWebApp !== "object" ||
-  root.appleWebApp.statusBarStyle !== "black-translucent" ||
+  root.appleWebApp.statusBarStyle !== "default" ||
   root.appleWebApp.title !== SITE.name
 ) {
-  fail("iOS status bar must stay black-translucent over the ink ticker");
+  fail("iOS status bar must stay default (lib/seo.ts rootSeo)");
 }
 if (
   root.appleWebApp &&
