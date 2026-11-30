@@ -43,6 +43,7 @@ import {
   type PipelineDocument,
 } from "@/lib/pipeline";
 import { readPipelineForAdmin, writePipelineRecord } from "@/lib/pipeline-store";
+import { customerAdminActionClosed } from "@/lib/customer-admin-closed";
 
 export type AdminActionResult = SaveReceipt | { ok: false; error: string };
 
@@ -73,6 +74,10 @@ function fieldsOf(input: ProductFieldsInput): ProductFieldsInput {
 export async function saveProductAction(
   input: ProductFieldsInput & { ma: string },
 ): Promise<AdminActionResult> {
+  const closed = customerAdminActionClosed();
+  if (closed) {
+    return closed;
+  }
   try {
     const blocked = assertStorageWritable();
     if (blocked) {
@@ -95,6 +100,10 @@ export async function saveProductAction(
 export async function addProductAction(
   input: ProductFieldsInput & { letter: string },
 ): Promise<AdminActionResult> {
+  const closed = customerAdminActionClosed();
+  if (closed) {
+    return closed;
+  }
   try {
     const blocked = assertStorageWritable();
     if (blocked) {
@@ -124,6 +133,10 @@ export async function addProductAction(
 export async function renameProductAction(
   input: ProductFieldsInput & { from: string; to: string },
 ): Promise<AdminActionResult> {
+  const closed = customerAdminActionClosed();
+  if (closed) {
+    return closed;
+  }
   try {
     const blocked = assertStorageWritable();
     if (blocked) {
@@ -147,6 +160,10 @@ export async function renameProductAction(
 }
 
 export async function removeProductAction(ma: string): Promise<AdminActionResult> {
+  const closed = customerAdminActionClosed();
+  if (closed) {
+    return closed;
+  }
   try {
     const blocked = assertStorageWritable();
     if (blocked) {
@@ -167,6 +184,10 @@ export async function saveSettingsAction(input: {
   announcementLines: string[];
   facebookPageUrl: string;
 }): Promise<AdminActionResult> {
+  const closed = customerAdminActionClosed();
+  if (closed) {
+    return closed;
+  }
   try {
     const blocked = assertStorageWritable();
     if (blocked) {
@@ -189,6 +210,10 @@ export async function saveSettingsAction(input: {
 export async function exportCatalogAction(): Promise<
   { ok: true; json: string; filename: string } | { ok: false; error: string }
 > {
+  const closed = customerAdminActionClosed();
+  if (closed) {
+    return closed;
+  }
   try {
     const document = await getCatalogDocumentUncached();
     return {
@@ -205,6 +230,10 @@ export async function importCatalogAction(
   jsonText: string,
   mode: "replace" | "merge" = "replace",
 ): Promise<AdminActionResult> {
+  const closed = customerAdminActionClosed();
+  if (closed) {
+    return closed;
+  }
   try {
     const blocked = assertStorageWritable();
     if (blocked) {
@@ -237,6 +266,10 @@ export async function importCatalogAction(
 }
 
 export async function bulkHoldAction(mas: string[]): Promise<AdminActionResult> {
+  const closed = customerAdminActionClosed();
+  if (closed) {
+    return closed;
+  }
   try {
     const blocked = assertStorageWritable();
     if (blocked) {
@@ -262,6 +295,10 @@ export async function uploadImageAction(
   ma: string,
   formData: FormData,
 ): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
+  const closed = customerAdminActionClosed();
+  if (closed) {
+    return closed;
+  }
   try {
     if (!getCatalogStorageInfo().canUpload) {
       return {
@@ -306,6 +343,10 @@ function intakeSiteBase(): string {
 export async function fetchIntakeStagedAction(): Promise<
   { ok: true; items: IntakeSubmission[] } | { ok: false; error: string }
 > {
+  const closed = customerAdminActionClosed();
+  if (closed) {
+    return closed;
+  }
   const base = intakeSiteBase();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
@@ -358,6 +399,10 @@ export type PipelineActionResult =
   | { ok: false; error: string };
 
 export async function getPipelineAction(): Promise<PipelineActionResult> {
+  const closed = customerAdminActionClosed();
+  if (closed) {
+    return closed;
+  }
   try {
     return { ok: true, pipeline: await readPipelineForAdmin() };
   } catch (error) {
@@ -374,6 +419,10 @@ export async function setPipelineStageAction(
   stage: string,
   done: boolean,
 ): Promise<PipelineActionResult> {
+  const closed = customerAdminActionClosed();
+  if (closed) {
+    return closed;
+  }
   try {
     const blocked = assertStorageWritable();
     if (blocked) {
@@ -403,6 +452,10 @@ export async function linkPipelineIntakeAction(
   ma: string,
   intakeMa: string,
 ): Promise<PipelineActionResult> {
+  const closed = customerAdminActionClosed();
+  if (closed) {
+    return closed;
+  }
   try {
     const blocked = assertStorageWritable();
     if (blocked) {
