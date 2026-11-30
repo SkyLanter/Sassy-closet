@@ -76,9 +76,15 @@ done
 # c. privacy scan
 # BASE..HEAD covers commits only; uncommitted tracked edits (staged + unstaged) are
 # `git diff HEAD`. Scan that as a patch file (added lines, inner path) in the same run.
+# New files never `git add`-ed (untracked, not ignored) are scanned as plain files too.
+# Symlinks are skipped (an untracked node_modules link would be walked); `--` keeps a
+# file named "-x" a path, not an option.
 WT="$LOG/uncommitted.diff"
 if git diff --no-color --unified=0 HEAD > "$WT" 2>/dev/null; then WTOK=1; else WTOK=0; : > "$WT"; fi
-timed "$LOG/privacy.log" "$PY" scripts/privacy_scan.py --git-diff "$BASE..HEAD" "$WT"
+UT=()
+while IFS= read -r -d '' f; do [ -L "$f" ] || UT+=("$f"); done \
+  < <(git ls-files -z --others --exclude-standard 2>/dev/null)
+timed "$LOG/privacy.log" "$PY" scripts/privacy_scan.py --git-diff "$BASE..HEAD" -- "$WT" "${UT[@]}"
 rm -f "$WT"
 PL="$(tail -1 "$LOG/privacy.log")"
 [ "$WTOK" = 1 ] || PL="could not diff the working tree; $PL"

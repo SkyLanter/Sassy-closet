@@ -1,8 +1,8 @@
 """DD-V: hard_recheck privacy step also scans uncommitted tracked changes.
 
 The commit range covers commits only. A private line still in the working tree
-(staged or unstaged) must fail the privacy step. Untracked files stay out of
-this scan; the working-tree warning is the signal for those.
+(staged or unstaged) must fail the privacy step.
+Untracked, non-ignored files are scanned too (SP-3); symlinks are skipped.
 """
 from __future__ import annotations
 
@@ -136,10 +136,48 @@ def test_uncommitted_diff_file_not_left_behind(fake):
     assert not (latest(repo) / "uncommitted.diff").exists()
 
 
-def test_untracked_file_is_not_scanned_here(fake):
+@pytest.mark.parametrize("name", ["extra.md", "-dash.md", "sub dir/new notes.md"])
+def test_untracked_private_file_fails_privacy(fake, name):
     repo, base, env = fake
-    (repo / "extra.md").write_text(_planted(), encoding="utf-8")
+    p = repo / name
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(_planted(), encoding="utf-8")
+    proc, by = _status(repo, base, env)
+    assert by["privacy"]["status"] == "FAIL"
+    assert by["working-tree"]["status"] == "WARN"
+    assert proc.returncode != 0
+    assert "HARD RECHECK: FAIL" in proc.stdout
+    # a real hit on this file, not a usage error (e.g. "-dash.md" read as an option)
+    log = (latest(repo) / "privacy.log").read_text(encoding="utf-8")
+    assert "HIT(S)" in log and Path(name).name in log, log
+
+
+def test_ignored_private_file_is_not_scanned(fake):
+    repo, base, env = fake
+    (repo / "sassy-closet" / "node_modules" / "vendored.md").write_text(_planted(), encoding="utf-8")
+    proc, by = _status(repo, base, env)
+    assert by["privacy"]["status"] == "PASS"
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+def test_clean_untracked_file_stays_pass(fake):
+    repo, base, env = fake
+    (repo / "extra.md").write_text("clean notes\n", encoding="utf-8")
     proc, by = _status(repo, base, env)
     assert by["privacy"]["status"] == "PASS"
     assert by["working-tree"]["status"] == "WARN"
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+def test_untracked_node_modules_link_is_not_scanned(fake, tmp_path):
+    repo, base, env = fake
+    pkg = tmp_path / "pkg"            # outside the repo, like a shared node_modules
+    pkg.mkdir()
+    (pkg / "vendored.md").write_text(_planted(), encoding="utf-8")
+    (repo / "node_modules").symlink_to(pkg, target_is_directory=True)
+    # the trap is real: git lists the link as untracked, not ignored
+    assert "node_modules" in _git(repo, "ls-files", "--others", "--exclude-standard").splitlines()
+    proc, by = _status(repo, base, env)
+    assert by["privacy"]["status"] == "PASS"
+    assert by["working-tree"]["status"] == "PASS"
     assert proc.returncode == 0, proc.stdout + proc.stderr
