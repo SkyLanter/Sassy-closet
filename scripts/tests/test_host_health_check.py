@@ -272,6 +272,6 @@ def test_daily_reduced_with_hosts_flag(monkeypatch, tmp_path, capsys):
 
 def test_daily_without_hosts_has_no_hosts_section(tmp_path, capsys):
     snap = tmp_path / "s.json"
-    snap.write_text('{"schema":"daily-inputs/v1","date":"x","items":[]}')
+    snap.write_text('{"schema":"daily-inputs/v1","date":"x","items":[{"ma":"S06","live":true,"sellUsd":25}]}')
     assert dsc.main(["--reduced", "--snapshot", str(snap)]) == 0
     assert "hosts" not in capsys.readouterr().out
