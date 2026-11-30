@@ -28,7 +28,7 @@ if [ "$DRY" = 1 ]; then
   echo "CHECK GET  $INTAKE/api/submissions/S06 -> 200 or 404, X-Robots-Tag: noindex, nofollow, nosnippet"
   echo "SKIP  POST/PATCH (open by link; a probe would save a mã)"
   echo "CHECK GET  $SHOP/api/health -> 200 reading=blob, blob readable"
-  echo "CHECK GET  $SHOP/m/S06 -> 200 shows \$25"
+  echo "CHECK GET  $SHOP/m/S06 -> 200, own JSON-LD offer (sku S06) price 25.00"
   for m in $HELD; do echo "CHECK GET  $SHOP/m/$m -> 404 (held)"; done
   exit 0
 fi
@@ -56,7 +56,8 @@ echo "SKIP  intake POST/PATCH (open by link; not probed)"
 c=$(req GET "$SHOP/api/health")
 r=$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(d.get("reading"),(d.get("blob") or {}).get("readable"))' "$TMP/body" 2>/dev/null || echo "? ?")
 { [ "$c" = 200 ] && [ "$r" = "blob True" ]; } && res ok "shop health reading=blob, blob readable" || res no "shop health" "http $c, reading/readable=$r"
-c=$(req GET "$SHOP/m/S06"); { [ "$c" = 200 ] && grep -q '\$25' "$TMP/body"; } && res ok "shop /m/S06 200 shows \$25" || res no "shop /m/S06 \$25" "http $c"
+c=$(req GET "$SHOP/m/S06"); p=$(python3 "$HERE/pdp_own_offer.py" "$TMP/body" S06 2>/dev/null) || p="?"
+{ [ "$c" = 200 ] && [ "$p" = "25.00" ]; } && res ok "shop /m/S06 200 shows \$25" || res no "shop /m/S06 \$25" "http $c, S06 own offer $p"
 for m in $HELD; do c=$(req GET "$SHOP/m/$m"); [ "$c" = 404 ] && res ok "shop /m/$m 404 (held)" || res no "shop /m/$m held" "http $c - HELD MÃ VISIBLE, tell Boss"; done
 
 echo; if [ "$FAILS" = 0 ]; then echo "POST-DEPLOY PRIVACY CHECK: PASS"; exit 0
