@@ -1914,6 +1914,15 @@ const emptyCopy = read("lib/look-count.ts");
 if (!emptyCopy.includes("No ${label.toLowerCase()} listed.") || !emptyCopy.includes("Chưa có ${vn} trên lookbook")) {
   fail("Empty /c/quan must stay copy-only");
 }
+{
+  const categoryPage = read("app/(shop)/c/[slug]/page.tsx");
+  if (
+    !categoryPage.includes("inCategory.length === 0 ?") ||
+    !categoryPage.includes("<ShopEmpty {...collectionEmptyCopy(labels.label, slug)} />")
+  ) {
+    fail("Empty /c/<slug> must render only the copy-only empty well, not the whole catalog");
+  }
+}
 if (!emptyCopy.includes("TYPE_LABELS") || !emptyCopy.includes("categoryFromSlug")) {
   fail("Empty collections must use recorded category names, never invented copy");
 }

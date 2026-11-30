@@ -3,7 +3,9 @@ import { notFound } from "next/navigation";
 import { CategoryLandingScroll } from "@/components/category-landing-scroll";
 import { ContentWaveHost } from "@/components/content-wave";
 import { FeaturedBoard } from "@/components/featured-board";
+import { ShopEmpty } from "@/components/shop-empty";
 import { categoryAriaLabel, categoryCopy, categoryFromSlug, categorySectionId, TYPE_SLUGS } from "@/lib/categories";
+import { collectionEmptyCopy } from "@/lib/look-count";
 import { getCatalogTypes, getProducts } from "@/lib/products";
 import { categoryJsonLd, categorySeo, notFoundSeo } from "@/lib/seo";
 
@@ -59,8 +61,18 @@ export default async function CategoryPage({
       >
         {labels.label}
       </h1>
-      <CategoryLandingScroll sectionId={categorySectionId(type)} />
-      <FeaturedBoard products={products} types={types} landingType={type} />
+      {inCategory.length === 0 ? (
+        <div className="ky-gutter pb-10 pt-4 sm:pb-12 sm:pt-6">
+          <div className="mx-auto max-w-7xl">
+            <ShopEmpty {...collectionEmptyCopy(labels.label, slug)} />
+          </div>
+        </div>
+      ) : (
+        <>
+          <CategoryLandingScroll sectionId={categorySectionId(type)} />
+          <FeaturedBoard products={products} types={types} landingType={type} />
+        </>
+      )}
     </ContentWaveHost>
   );
 }
