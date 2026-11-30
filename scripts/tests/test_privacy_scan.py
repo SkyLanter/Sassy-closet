@@ -162,9 +162,16 @@ def test_archive_binary_and_rename_are_hits(tmp_path):
         "rename from notes/costs.md\n"
         "rename to out/archive/costs.md\n"
     )
-    for diff in (binary, rename):
+    text = (
+        "diff --git a/out/archive/c.md b/out/archive/c.md\n"
+        "--- /dev/null\n"
+        "+++ b/out/archive/c.md\n"
+        "@@ -0,0 +1 @@\n"
+        "+hello\n"
+    )
+    for diff in (binary, rename, text):
         hits = ps.scan_diff_text(diff, [])
-        assert [h.rule for h in hits if h.rule == "archive_path"]
+        assert [h.rule for h in hits if h.rule == "archive_path"] == ["archive_path"]
     folder = tmp_path / "out" / "archive"
     folder.mkdir(parents=True)
     (folder / "x.bin").write_bytes(b"\x00")

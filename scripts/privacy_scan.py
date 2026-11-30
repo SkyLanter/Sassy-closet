@@ -236,17 +236,25 @@ def scan_git_diff(rng: str, repo: str, allow: list[dict]) -> list[Hit]:
 def scan_diff_text(diff: str, allow: list[dict], outer: str | None = None) -> list[Hit]:
     hits: list[Hit] = []
     cur, ln = None, 0
+    seen_archive: set[str] = set()  # header, `rename to` and +++ can name the same path
+
+    def arc(p: str) -> list[Hit]:
+        if p in seen_archive:
+            return []
+        seen_archive.add(p)
+        return archive_hit(p)
+
     for line in diff.splitlines():
         b = _diff_git_b_path(line)
         if b is not None:
-            hits += archive_hit(b)
+            hits += arc(b)
         elif line.startswith("rename to "):
-            hits += archive_hit(line[len("rename to "):])
+            hits += arc(line[len("rename to "):])
         elif line.startswith("+++ "):
             cur = line[4:]
             cur = cur[2:] if cur.startswith("b/") else (None if cur == "/dev/null" else cur)
             if cur:
-                hits += archive_hit(cur)
+                hits += arc(cur)
         elif line.startswith("@@"):
             m = re.search(r"\+(\d+)", line)
             ln = int(m.group(1)) if m else 0
