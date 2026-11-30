@@ -752,8 +752,10 @@ export type BlobStoreHealth = {
   readable: boolean;
 };
 
-/** Read-only Blob prefix inspect. Never writes persist-probe or catalog.v1. */
-export async function inspectBlobStoreHealth(): Promise<BlobStoreHealth> {
+/** Read-only Blob prefix inspect. Never writes persist-probe or catalog.v1. `port` is a test seam only. */
+export async function inspectBlobStoreHealth(
+  options: { port?: BlobCatalogPort } = {},
+): Promise<BlobStoreHealth> {
   const prefix = catalogBlobPrefix();
   const catalogPath = catalogBlobPath();
   const empty: BlobStoreHealth = {
@@ -769,7 +771,7 @@ export async function inspectBlobStoreHealth(): Promise<BlobStoreHealth> {
     return empty;
   }
   try {
-    const port = createVercelBlobPort();
+    const port = options.port ?? createVercelBlobPort();
     const blobs = await port.list(prefix);
     const listed = blobs.map((blob) => blob.pathname);
     const raw = await readJsonFromBlobPort(port, catalogPath);
