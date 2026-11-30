@@ -48,7 +48,9 @@ def test_blank_shop_hosts_resolves_to_the_real_hosts(blank):
     # Every shop check is still listed for both hosts.
     assert proc.stdout.count("/api/health -> 200") == 2
     assert proc.stdout.count("/m/S06 -> 200 shows $25") == 2
-    assert proc.stdout.count("/m/K03 -> 404 (held)") == 2
+    # /share/m/K03 -> 404 (held) also contains the substring "/m/K03 -> 404 (held)".
+    pdp_held = [line for line in proc.stdout.splitlines() if "/m/K03 -> 404 (held)" in line and "/share/" not in line]
+    assert len(pdp_held) == 2
 
 
 def test_blank_list_is_not_printed_as_an_empty_check_list():

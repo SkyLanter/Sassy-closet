@@ -6,6 +6,7 @@ For each of the two vercel.app sell hosts it reports:
   tls      TLS handshake on :443 with cert verification -> ok / error text
   status   HTTP status of GET /
   held     every held mã PDP (scripts/held_mas.py, Q02 excluded) returns 404; --held-ma X checks only X
+  The held mã's share card and cover photo must also 404.
   s06      the S06 PDP (/m/S06) returns 200 and shows $25
 
 Severity: any host problem is FAIL. (There is no custom domain: sassycloset.shop
@@ -96,13 +97,24 @@ def check_host(host: str, held: list[str] | tuple[str, ...] = (HELD_MA,)) -> dic
     if st != 200:
         r["problems"].append(f"GET / -> {r['status']}")
     bad = []
+    bad_extra: dict[str, list[str]] = {"held_share": [], "held_cover": []}
     for ma in held:
         st, _, err = fetch(base + PDP.format(ma=ma))
         if st != 404:
             got = st if st is not None else err
             bad.append(f"{ma} {got}")
             r["problems"].append(f"held {ma} PDP -> {got} (want 404)")
+        for key, path, label in (("held_share", f"/share/m/{ma}", "share card"),
+                                 ("held_cover", f"/products/{ma}/cover.jpg", "cover photo")):
+            st, _, err = fetch(base + path)
+            if st != 404:
+                got = st if st is not None else err
+                bad_extra[key].append(f"{ma} {got}")
+                r["problems"].append(f"held {ma} {label} {path} -> {got} (want 404)")
     r["held_pdp"] = {"mas": list(held), "status": 404 if not bad else "; ".join(bad)}
+    # One entry per check for every held mã (not only the last one in the loop).
+    for key, b in bad_extra.items():
+        r[key] = {"mas": list(held), "status": 404 if not b else "; ".join(b)}
     st, body, err = fetch(base + PDP.format(ma="S06"))
     ok = st == 200 and shows_price(body, S06_LOCK)
     r["s06_pdp"] = {"status": st if st is not None else err, "shows_25": ok}
