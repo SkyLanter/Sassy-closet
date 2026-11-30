@@ -33,6 +33,17 @@ export type ShopCatalogPort = {
   write(body: string): Promise<{ url: string }>;
 };
 
+export const SHOP_CATALOG_CONFLICT_ERROR =
+  "The shop catalog changed since this save read it, or the last save has not reached Blob's cache yet. Nothing was written. Wait a minute, reload, and save again.";
+
+/** Thrown by a port when the stored catalog is not the version it read (Blob ifMatch). */
+export class ShopCatalogConflictError extends Error {
+  constructor() {
+    super("Shop catalog changed since it was read.");
+    this.name = "ShopCatalogConflictError";
+  }
+}
+
 export type ShopCatalogSaveResult =
   | {
       ok: true;
@@ -44,7 +55,7 @@ export type ShopCatalogSaveResult =
     }
   | {
       ok: false;
-      status: 400 | 404 | 502 | 503;
+      status: 400 | 404 | 409 | 502 | 503;
       error: string;
       blobWritten: boolean;
       ma?: string;
@@ -347,7 +358,35 @@ export function memoryShopCatalogPort(initial: unknown | null): ShopCatalogPort 
   };
 }
 
+/**
+ * One catalog file. Each save reads the whole document and writes it back.
+ * This queue orders saves inside one process. It cannot see a stale CDN read
+ * or another instance, so the Vercel port also writes with Blob `ifMatch` on
+ * the ETag it read; a mismatch refuses the save with 409 (no auto-merge).
+ */
+let shopCatalogWrite: Promise<unknown> = Promise.resolve();
+
+function enqueueShopCatalogWrite<T>(job: () => Promise<T>): Promise<T> {
+  const run = shopCatalogWrite.then(job, job);
+  shopCatalogWrite = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
 export async function saveShopCatalogProduct(
+  port: ShopCatalogPort,
+  patch: unknown,
+  options?: {
+    now?: string;
+    revalidate?: () => Promise<{ ok: true } | { ok: false; error: string }>;
+  },
+): Promise<ShopCatalogSaveResult> {
+  return enqueueShopCatalogWrite(() => writeShopCatalogProduct(port, patch, options));
+}
+
+async function writeShopCatalogProduct(
   port: ShopCatalogPort,
   patch: unknown,
   options?: {
@@ -369,7 +408,14 @@ export async function saveShopCatalogProduct(
       return { ok: false, status: 503, error: config.error, blobWritten: false };
     }
   }
-  await port.write(applied.json);
+  try {
+    await port.write(applied.json);
+  } catch (error) {
+    if (error instanceof ShopCatalogConflictError) {
+      return { ok: false, status: 409, error: SHOP_CATALOG_CONFLICT_ERROR, blobWritten: false, ma: applied.ma };
+    }
+    throw error;
+  }
   const refreshed = await (options?.revalidate ?? (() => callShopRevalidate()))();
   if (!refreshed.ok) {
     return {

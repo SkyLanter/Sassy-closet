@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Export a cost-free daily snapshot into data/daily-inputs/ for the reduced daily check.
 
-Allow-list only. Each item keeps exactly: mã code, live yes/no, public $ sell
-price (live mãs only), held flag. Check outcomes keep only section name and
+Allow-list only. Each item keeps exactly: mã code, live yes/no (shown on the
+shop: available or hold, as site-settings.ts isShopVisibleStatus), public $
+sell price (available-like mãs only; hold shows no $), hold flag (shown at status hold, no $),
+held flag. A held.json mã is never live, even at status hold. Check outcomes keep only section name and
 status (no detail text). Nothing else from the inputs is copied: no Nhung ¥/$
 buy prices, no source links, no titles, photos or buyer data. The output is
 re-scanned for banned terms before it is written; any hit aborts with exit 2
@@ -30,6 +32,9 @@ SCHEMA = "daily-inputs/v1"
 BANNED = re.compile("|".join([r"\u00a5", "cny", "cost", "taobao", "1688", "supplier",
                               "http", "phone", "email", "@", r"tb\.cn"]), re.I)
 LIVE_STATUSES = {"available", "live", "active", "in_stock", "instock"}
+# Shown on the shop (site-settings.ts isShopVisibleStatus: available + hold). Only the
+# snapshot `live` flag reads this; prices still come from LIVE_STATUSES via load_live.
+SHOP_VISIBLE_STATUSES = LIVE_STATUSES | {"hold"}
 
 
 class ExportError(Exception):
@@ -70,6 +75,15 @@ def load_held(path: Path) -> set:
     return {_ma(m) for m in data.get("heldIncomplete", []) + data.get("neverList", [])}
 
 
+def load_shop_visible(path: Path) -> set:
+    """mãs the shop shows. Feeds only the snapshot `live` flag (held-live and S06 checks)."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or not isinstance(data.get("products"), list):
+        raise ExportError(f"{path.name}: expected a catalog with products[]")
+    return {_ma(p.get("ma")) for p in data["products"]
+            if str(p.get("status", "available")).lower() in SHOP_VISIBLE_STATUSES}
+
+
 def load_intake_mas(path) -> set:
     if not path:
         return set()
@@ -103,9 +117,13 @@ def load_checks(path):
     return overall, checks
 
 
-def build(date, live, held, intake, overall, checks) -> dict:
-    items = [{"ma": m, "live": m in live, "sellUsd": live.get(m) if m in live else None, "held": m in held}
-             for m in sorted(set(live) | held | intake)]
+def build(date, live, held, intake, overall, checks, visible=frozenset()) -> dict:
+    # Same rule as shopVisibleProducts: a held mã at status hold is hidden. An *available*
+    # held mã is still in `live`, so it still FAILs "held mã live".
+    shown = set(live) | (set(visible) - held)
+    items = [{"ma": m, "live": m in shown, "hold": m in shown and m not in live,
+              "sellUsd": live.get(m) if m in live else None, "held": m in held}
+             for m in sorted(shown | held | intake)]
     snap = {"schema": SCHEMA, "date": date, "items": items,
             "counts": {"mas": len(items), "live": sum(i["live"] for i in items),
                        "held": sum(i["held"] for i in items)}}
@@ -134,7 +152,8 @@ def main(argv=None) -> int:
         p.error("--out-dir must be a folder named daily-inputs")
     try:
         overall, checks = load_checks(a.report)
-        snap = build(a.date, load_live(a.live), load_held(a.held), load_intake_mas(a.intake), overall, checks)
+        snap = build(a.date, load_live(a.live), load_held(a.held), load_intake_mas(a.intake), overall, checks,
+                     load_shop_visible(a.live))
     except (ExportError, OSError, ValueError, AttributeError) as e:
         print(f"export_daily_inputs: {e}", file=sys.stderr)
         return 2

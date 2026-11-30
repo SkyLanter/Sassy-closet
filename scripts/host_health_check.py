@@ -5,7 +5,8 @@ For each of the two vercel.app sell hosts it reports:
   dns      resolves (getaddrinfo) -> ok / error text
   tls      TLS handshake on :443 with cert verification -> ok / error text
   status   HTTP status of GET /
-  held     a held mã PDP (default /m/S19) returns 404 (not live)
+  held     every held mã PDP (scripts/held_mas.py) returns 404; --held-ma X checks only X
+  The held mã's share card and cover photo must also 404.
   s06      the S06 PDP (/m/S06) returns 200 and shows $25
 
 Severity: any host problem is FAIL. (There is no custom domain: sassycloset.shop
@@ -17,6 +18,7 @@ Exit codes: 0 PASS, 1 WARN, 2 FAIL.
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import re
 import socket
@@ -24,6 +26,8 @@ import ssl
 import sys
 import urllib.error
 import urllib.request
+
+import held_mas as held_source
 
 VERCEL_HOSTS = ("sassycloset.vercel.app", "sassy-closet-shop.vercel.app")
 HELD_MA = "S19"
@@ -59,7 +63,7 @@ def fetch(url: str, timeout: float = TIMEOUT) -> tuple[int | None, str, str]:
             return r.status, r.read(2_000_000).decode("utf-8", "replace"), ""
     except urllib.error.HTTPError as e:
         return e.code, "", ""
-    except (OSError, ssl.SSLError) as e:
+    except (OSError, ssl.SSLError, http.client.HTTPException) as e:
         return None, "", f"{type(e).__name__}: {getattr(e, 'reason', e)}"
 
 
@@ -67,7 +71,16 @@ def shows_price(body: str, usd: int) -> bool:
     return re.search(rf"\$\s?{usd}(?:\.00)?(?![0-9])", body) is not None
 
 
-def check_host(host: str, held_ma: str = HELD_MA) -> dict:
+def default_held_mas() -> list[str]:
+    """Every held mã from data/held.json (scripts/held_mas.py). Q02 is a
+    normal mã and is in this list only when held.json lists it."""
+    codes = list(held_source.held_mas())
+    if not codes:
+        raise ValueError("held list is empty")
+    return codes
+
+
+def check_host(host: str, held: list[str] | tuple[str, ...] = (HELD_MA,)) -> dict:
     r = {"host": host, "kind": "vercel", "problems": []}
     r["dns_ok"], r["dns"] = check_dns(host)
     if not r["dns_ok"]:
@@ -83,10 +96,30 @@ def check_host(host: str, held_ma: str = HELD_MA) -> dict:
     r["status"] = st if st is not None else err
     if st != 200:
         r["problems"].append(f"GET / -> {r['status']}")
-    st, _, err = fetch(base + PDP.format(ma=held_ma))
-    r["held_pdp"] = {"ma": held_ma, "status": st if st is not None else err}
-    if st != 404:
-        r["problems"].append(f"held {held_ma} PDP -> {r['held_pdp']['status']} (want 404)")
+    bad = []
+    bad_extra: dict[str, list[str]] = {"held_share": [], "held_cover": []}
+    for ma in held:
+        st, _, err = fetch(base + PDP.format(ma=ma))
+        if st != 404:
+            got = st if st is not None else err
+            bad.append(f"{ma} {got}")
+            r["problems"].append(f"held {ma} PDP -> {got} (want 404)")
+        for key, path, label in (("held_share", f"/share/m/{ma}", "share card"),
+                                 ("held_cover", f"/products/{ma}/cover.jpg", "cover photo")):
+            st, _, err = fetch(base + path)
+            if st != 404:
+                got = st if st is not None else err
+                bad_extra[key].append(f"{ma} {got}")
+                r["problems"].append(f"held {ma} {label} {path} -> {got} (want 404)")
+    r["held_pdp"] = {"mas": list(held), "status": 404 if not bad else "; ".join(bad)}
+    # One entry per check for every held mã (not only the last one in the loop).
+    for key, b in bad_extra.items():
+        r[key] = {"mas": list(held), "status": 404 if not b else "; ".join(b)}
+    if "Q02" not in held:
+        st, _, err = fetch(base + PDP.format(ma="Q02"))
+        if st not in (404, 200):
+            got = st if st is not None else err
+            r["problems"].append(f"Q02 PDP -> {got} (want 404 absent or 200 listed)")
     st, body, err = fetch(base + PDP.format(ma="S06"))
     ok = st == 200 and shows_price(body, S06_LOCK)
     r["s06_pdp"] = {"status": st if st is not None else err, "shows_25": ok}
@@ -95,8 +128,13 @@ def check_host(host: str, held_ma: str = HELD_MA) -> dict:
     return r
 
 
-def run(hosts_vercel=VERCEL_HOSTS, held_ma: str = HELD_MA) -> dict:
-    results = [check_host(h, held_ma) for h in hosts_vercel]
+def run(hosts_vercel=VERCEL_HOSTS, held_ma: str | None = None) -> dict:
+    try:
+        held = [held_ma] if held_ma else default_held_mas()
+    except (OSError, ValueError) as e:  # json.JSONDecodeError is a ValueError
+        return {"overall": "FAIL", "fail": [f"held list: {e}"], "warn": [], "hosts": [],
+                "writes": "none", "network": "read-only GET"}
+    results = [check_host(h, held) for h in hosts_vercel]
     fail = [f"{r['host']}: {p}" for r in results for p in r["problems"]]
     warn: list[str] = []
     overall = "FAIL" if fail else "WARN" if warn else "PASS"
@@ -117,7 +155,7 @@ def markdown(s: dict) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--held-ma", default=HELD_MA)
+    p.add_argument("--held-ma", default=None)
     p.add_argument("--out-json")
     p.add_argument("--out-md")
     a = p.parse_args(argv)

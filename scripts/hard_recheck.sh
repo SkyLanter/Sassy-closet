@@ -74,9 +74,28 @@ for g in $GUARDS; do
 done
 
 # c. privacy scan
-timed "$LOG/privacy.log" "$PY" scripts/privacy_scan.py --git-diff "$BASE..HEAD"
+# BASE..HEAD covers commits only; uncommitted tracked edits (staged + unstaged) are
+# `git diff HEAD`. Scan that as a patch file (added lines, inner path) in the same run.
+# New files never `git add`-ed (untracked, not ignored) are appended as
+# `git diff --no-index` new-file diffs (`+++ b/<path>`), so allowlist globs match.
+# Directory entries and symlinks are skipped (an untracked node_modules link would be
+# walked); `--` keeps a file named "-x" a path, not an option. A combined patch over
+# 5 MiB is not fully scanned (privacy_scan reads 5 MiB of one file).
+WT="$LOG/uncommitted.diff"; WHY="could not diff the working tree"
+if git diff --no-color --unified=0 HEAD > "$WT" 2>/dev/null; then WTOK=1; else WTOK=0; : > "$WT"; fi
+while IFS= read -r -d '' f; do
+  case "$f" in */) continue ;; esac
+  { [ -L "$f" ] || [ ! -f "$f" ]; } && continue
+  git -c core.quotepath=false diff --no-color --no-ext-diff --no-textconv --unified=0 \
+    --no-index -- /dev/null "$f" >> "$WT" 2>/dev/null
+  [ $? -gt 1 ] && WTOK=0
+done < <(git ls-files -z --others --exclude-standard 2>/dev/null)
+if [ "$(wc -c < "$WT" | tr -d ' ')" -gt 5242880 ]; then WTOK=0; WHY="uncommitted+untracked patch over 5 MiB, not fully scanned"; fi
+timed "$LOG/privacy.log" "$PY" scripts/privacy_scan.py --git-diff "$BASE..HEAD" -- "$WT"
+rm -f "$WT"
 PL="$(tail -1 "$LOG/privacy.log")"
-if [ "$RC" = 0 ] && grep -q CLEAN "$LOG/privacy.log"; then st=PASS; else st=FAIL; fi
+[ "$WTOK" = 1 ] || PL="$WHY; $PL"
+if [ "$RC" = 0 ] && [ "$WTOK" = 1 ] && grep -q CLEAN "$LOG/privacy.log"; then st=PASS; else st=FAIL; fi
 record privacy 1 "$st" "$RC" "$SECS" "$PL" ""
 
 # d/e. apps

@@ -7,7 +7,8 @@ const LOCAL_ROOTS = ["products/", "uploads/", "editorial/"] as const;
 
 export type SharePhoto = {
   data: Uint8Array;
-  mime: "image/jpeg" | "image/png";
+  /** Painting always re-encodes to JPEG with sharp (og-card photoDataUrl). */
+  mime: "image/jpeg" | "image/png" | "image/webp";
 };
 
 export type LoadSharePhotoOptions = {
@@ -29,6 +30,13 @@ export function sharePhotoFromBytes(bytes: Uint8Array): SharePhoto | null {
     bytes[3] === 0x47
   ) {
     return { data: bytes, mime: "image/png" };
+  }
+  if (
+    bytes.byteLength >= 12 &&
+    bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 && // RIFF
+    bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50 // WEBP
+  ) {
+    return { data: bytes, mime: "image/webp" };
   }
   return null;
 }

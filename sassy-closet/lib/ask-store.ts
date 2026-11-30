@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { localAskAnswer } from "./ask-fallback";
 import { intakeCatalog } from "./kinds";
 import type { AskRecord } from "./types";
@@ -125,18 +125,30 @@ export async function notifyWebhook(record: AskRecord): Promise<boolean> {
   return response.ok;
 }
 
-export function readReplySecret(request: Request, body: { secret?: string }): string {
+/** A parsed JSON body that can be read as an object. Arrays, null, and scalars are not. */
+export function isJsonObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function readReplySecret(request: Request, body: { secret?: unknown }): string {
   const header =
     request.headers.get("x-ask-reply-secret") ||
     request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ||
     "";
-  return (body.secret || header).trim();
+  // A JSON number/boolean/object secret is not a secret; fall back to the header.
+  const fromBody = typeof body.secret === "string" ? body.secret : "";
+  return (fromBody || header).trim();
 }
 
+function replySecretDigest(value: string): Buffer {
+  return createHash("sha256").update(value, "utf8").digest();
+}
+
+/** Fail closed when the env is unset. Digests are equal length, then timingSafeEqual. */
 export function replySecretOk(provided: string): boolean {
   const expected = process.env.ASK_REPLY_SECRET?.trim();
-  if (!expected) return false;
-  return provided === expected;
+  if (!expected || !provided) return false;
+  return timingSafeEqual(replySecretDigest(provided), replySecretDigest(expected));
 }
 
 function isTimedOut(record: AskRecord): boolean {

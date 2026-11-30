@@ -11,7 +11,26 @@ import { isOffLiveSell } from "@/lib/held-incomplete";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-const FILE_RE = /^(cover(?:-[a-f0-9]{8,})?|photo-\d+)\.(jpe?g|png|webp)$/i;
+const REMOTE_PHOTO_TIMEOUT_MS = 10_000;
+const REMOTE_PHOTO_MAX_BYTES = 8 * 1024 * 1024;
+
+/** A remote catalog photo is served only as a raster image. SVG and non-images fall back. */
+function remotePhotoType(header: string | null): string | null {
+  const raw = (header ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+  if (!raw) {
+    return "image/jpeg"; // unchanged default when the host sends no type
+  }
+  if (!raw.startsWith("image/") || raw === "image/svg+xml") {
+    return null;
+  }
+  return raw;
+}
+
+// Catalog gallery names only: cover[-word…], photo-word[-word…], migrated-<hex>.
+// Segments are [a-z0-9] only, so no dot, slash, backslash, or percent can get through;
+// exactly one raster extension. Held/unsellable gates and #428 remote checks still apply.
+const FILE_RE =
+  /^(?:cover(?:-[a-z0-9]{1,64}){0,4}|photo(?:-[a-z0-9]{1,64}){1,4}|migrated-[a-f0-9]{8,64})\.(?:jpe?g|png|webp)$/i;
 
 function mimeFor(fileName: string): string {
   const ext = path.extname(fileName).toLowerCase();
@@ -73,7 +92,15 @@ async function bytesFromCatalogSrc(
   if (embedded) {
     const folder = normalizeMa(embedded[1] ?? ma);
     const file = embedded[2] ?? "";
-    return (await readPublicNamedFile(folder, file)) ?? (await readPublicCover(folder)) ?? (await readPublicCover(ma));
+    const named = await readPublicNamedFile(folder, file);
+    if (named) {
+      return named;
+    }
+    // photo-2.jpg must not come back as cover.jpg when that frame is missing.
+    if (/^cover\./i.test(file)) {
+      return (await readPublicCover(folder)) ?? (await readPublicCover(ma));
+    }
+    return null;
   }
   if (isSelfCoverPath(src, ma)) {
     return readPublicCover(ma);
@@ -92,12 +119,20 @@ async function bytesFromCatalogSrc(
       const response = await fetch(src, {
         cache: "no-store",
         headers: { "Cache-Control": "no-cache" },
+        signal: AbortSignal.timeout(REMOTE_PHOTO_TIMEOUT_MS),
       });
       if (!response.ok) {
         return readPublicCover(ma);
       }
+      const type = remotePhotoType(response.headers.get("content-type"));
+      const declared = Number(response.headers.get("content-length") ?? "");
+      if (!type || (Number.isFinite(declared) && declared > REMOTE_PHOTO_MAX_BYTES)) {
+        return readPublicCover(ma);
+      }
       const body = Buffer.from(await response.arrayBuffer());
-      const type = response.headers.get("content-type") || "image/jpeg";
+      if (body.byteLength > REMOTE_PHOTO_MAX_BYTES) {
+        return readPublicCover(ma);
+      }
       return { body, type };
     } catch {
       return readPublicCover(ma);
@@ -112,6 +147,7 @@ function imageResponse(payload: { body: Buffer; type: string }): NextResponse {
     headers: {
       ...NO_STORE_HEADERS,
       "Content-Type": payload.type,
+      "X-Content-Type-Options": "nosniff",
     },
   });
 }
