@@ -147,6 +147,17 @@ def test_untracked_private_file_fails_privacy(fake, name):
     assert by["working-tree"]["status"] == "WARN"
     assert proc.returncode != 0
     assert "HARD RECHECK: FAIL" in proc.stdout
+    # a real hit on this file, not a usage error (e.g. "-dash.md" read as an option)
+    log = (latest(repo) / "privacy.log").read_text(encoding="utf-8")
+    assert "HIT(S)" in log and Path(name).name in log, log
+
+
+def test_ignored_private_file_is_not_scanned(fake):
+    repo, base, env = fake
+    (repo / "sassy-closet" / "node_modules" / "vendored.md").write_text(_planted(), encoding="utf-8")
+    proc, by = _status(repo, base, env)
+    assert by["privacy"]["status"] == "PASS"
+    assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
 def test_clean_untracked_file_stays_pass(fake):
