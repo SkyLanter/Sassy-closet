@@ -770,7 +770,7 @@ def _render_markdown(
             "## Held",
             "",
             "mã | blob | hub | sell PDP | intake | result",
-            "--- | --- | --- | --- | ---",
+            "--- | --- | --- | --- | --- | ---",
         ]
     )
     held_rows = list(dict.fromkeys([*policy.held, *ops_held]))
@@ -785,7 +785,7 @@ def _render_markdown(
                 "Normal mã (Boss 2026-10-12), not held. Absent today, so a 404 is the expected PASS.",
                 "",
                 "mã | blob | hub | sell PDP | intake | result",
-                "--- | --- | --- | --- | ---",
+                "--- | --- | --- | --- | --- | ---",
                 _held_row(Q02, night, hub_prices, intake_index),
             ]
         )

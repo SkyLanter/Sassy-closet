@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import urllib.request
@@ -595,3 +596,21 @@ def test_script_does_not_duplicate_freshness_or_meta() -> None:
     assert "evaluate(" in source
     assert 'method="GET"' in source
     assert "does not write data/held.json" in source
+
+
+_TABLE_DELIM = re.compile(r"^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?$")
+
+
+def _md_cells(line: str) -> int:
+    return len(line.strip().strip("|").split("|"))
+
+
+def test_every_report_table_header_matches_its_delimiter() -> None:
+    """SP-6: GFM drops a table whose delimiter cell count differs from its header."""
+    _summary_dict, markdown = _summary()
+    lines = markdown.splitlines()
+    tables = [(lines[i - 1], line) for i, line in enumerate(lines) if i and _TABLE_DELIM.match(line)]
+    held_like = [h for h, _ in tables if h.startswith("mã | blob | hub | sell PDP")]
+    assert len(held_like) == 2, held_like          # ## Held and ## Q02 are both rendered
+    bad = [(h, delim) for h, delim in tables if _md_cells(h) != _md_cells(delim)]
+    assert bad == []
