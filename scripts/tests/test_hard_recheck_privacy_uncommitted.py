@@ -1,0 +1,145 @@
+"""DD-V: hard_recheck privacy step also scans uncommitted tracked changes.
+
+The commit range covers commits only. A private line still in the working tree
+(staged or unstaged) must fail the privacy step. Untracked files stay out of
+this scan; the working-tree warning is the signal for those.
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import stat
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = ROOT / "scripts" / "hard_recheck.sh"
+PRIVACY = ROOT / "scripts" / "privacy_scan.py"
+YEN = "\u00a5"
+
+
+def _x(path: Path, body: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(body, encoding="utf-8")
+    path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True,
+                          env={**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+                               "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}).stdout.strip()
+
+
+@pytest.fixture
+def fake(tmp_path: Path):
+    repo = tmp_path / "repo"
+    (repo / "scripts").mkdir(parents=True)
+    shutil.copy(SCRIPT, repo / "scripts" / "hard_recheck.sh")
+    _x(repo / "scripts" / "run_tests.sh",
+       '#!/usr/bin/env bash\nif [ -f "$(dirname "$0")/../FAIL_PYTEST" ]; then echo "== 2 failed, 8 passed, 1 skipped in 0.1s =="; exit 1; fi\n'
+       'echo "== 10 passed, 1 skipped in 0.1s =="\n')
+    shutil.copy(PRIVACY, repo / "scripts" / "privacy_scan.py")
+    (repo / "data").mkdir()
+    (repo / "data" / "held.json").write_text('{"heldIncomplete": ["K93"], "neverList": []}\n')
+    (repo / ".gitignore").write_text("out/\nnode_modules/\n")
+    for app in ("sassy-closet", "sassy-closet-shop"):
+        (repo / app).mkdir()
+        (repo / app / "package.json").write_text('{"name": "x"}\n')
+        (repo / app / "node_modules").mkdir()
+    shim = tmp_path / "bin"
+    _x(shim / "npm", '#!/usr/bin/env bash\necho "# tests 5"\necho "# pass 5"\necho "# fail 0"\necho "# skipped 0"\n')
+    _x(shim / "npx", '#!/usr/bin/env bash\nexit 0\n')
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "base")
+    base = _git(repo, "rev-parse", "HEAD")
+    env = {**os.environ, "PATH": f"{shim}:{os.environ['PATH']}", "HARD_RECHECK_PYTHON": "python3"}
+    return repo, base, env
+
+
+def run(repo: Path, base: str, env: dict, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["bash", str(repo / "scripts" / "hard_recheck.sh"), "--base", base, *args],
+                          cwd="/", env=env, capture_output=True, text=True, timeout=120)
+
+
+def latest(repo: Path) -> Path:
+    return sorted((repo / "out" / "recheck").iterdir())[-1]
+
+
+def _planted() -> str:
+    return f"Z99 price {YEN}12\n"
+
+
+def _status(repo: Path, base: str, env: dict):
+    proc = run(repo, base, env, "--json")
+    doc = json.loads((latest(repo) / "summary.json").read_text(encoding="utf-8"))
+    by = {step["step"]: step for step in doc["steps"]}
+    return proc, by
+
+
+def _commit_clean_notes(repo: Path) -> None:
+    (repo / "notes.md").write_text("clean notes\n", encoding="utf-8")
+    _git(repo, "add", "notes.md")
+    _git(repo, "commit", "-qm", "notes")
+
+
+def test_unstaged_private_line_fails_privacy(fake):
+    repo, base, env = fake
+    _commit_clean_notes(repo)
+    (repo / "notes.md").write_text(_planted(), encoding="utf-8")
+    proc, by = _status(repo, base, env)
+    assert by["privacy"]["status"] == "FAIL"
+    assert proc.returncode != 0
+    assert "HARD RECHECK: FAIL" in proc.stdout
+
+
+def test_staged_private_line_fails_privacy(fake):
+    repo, base, env = fake
+    _commit_clean_notes(repo)
+    (repo / "notes.md").write_text(_planted(), encoding="utf-8")
+    _git(repo, "add", "notes.md")
+    proc, by = _status(repo, base, env)
+    assert by["privacy"]["status"] == "FAIL"
+    assert proc.returncode != 0
+    assert "HARD RECHECK: FAIL" in proc.stdout
+
+
+def test_clean_tree_privacy_passes(fake):
+    repo, base, env = fake
+    proc, by = _status(repo, base, env)
+    assert by["privacy"]["status"] == "PASS"
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "HARD RECHECK: PASS" in proc.stdout
+
+
+def test_committed_private_line_still_fails(fake):
+    repo, base, env = fake
+    (repo / "notes.md").write_text(_planted(), encoding="utf-8")
+    _git(repo, "add", "notes.md")
+    _git(repo, "commit", "-qm", "notes")
+    proc, by = _status(repo, base, env)
+    assert by["privacy"]["status"] == "FAIL"
+    assert proc.returncode != 0
+    assert "HARD RECHECK: FAIL" in proc.stdout
+
+
+def test_uncommitted_diff_file_not_left_behind(fake):
+    repo, base, env = fake
+    _commit_clean_notes(repo)
+    (repo / "notes.md").write_text(_planted(), encoding="utf-8")
+    proc, by = _status(repo, base, env)
+    assert by["privacy"]["status"] == "FAIL"
+    assert proc.returncode != 0
+    assert not (latest(repo) / "uncommitted.diff").exists()
+
+
+def test_untracked_file_is_not_scanned_here(fake):
+    repo, base, env = fake
+    (repo / "extra.md").write_text(_planted(), encoding="utf-8")
+    proc, by = _status(repo, base, env)
+    assert by["privacy"]["status"] == "PASS"
+    assert by["working-tree"]["status"] == "WARN"
+    assert proc.returncode == 0, proc.stdout + proc.stderr

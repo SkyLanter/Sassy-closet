@@ -74,9 +74,15 @@ for g in $GUARDS; do
 done
 
 # c. privacy scan
-timed "$LOG/privacy.log" "$PY" scripts/privacy_scan.py --git-diff "$BASE..HEAD"
+# BASE..HEAD covers commits only; uncommitted tracked edits (staged + unstaged) are
+# `git diff HEAD`. Scan that as a patch file (added lines, inner path) in the same run.
+WT="$LOG/uncommitted.diff"
+if git diff --no-color --unified=0 HEAD > "$WT" 2>/dev/null; then WTOK=1; else WTOK=0; : > "$WT"; fi
+timed "$LOG/privacy.log" "$PY" scripts/privacy_scan.py --git-diff "$BASE..HEAD" "$WT"
+rm -f "$WT"
 PL="$(tail -1 "$LOG/privacy.log")"
-if [ "$RC" = 0 ] && grep -q CLEAN "$LOG/privacy.log"; then st=PASS; else st=FAIL; fi
+[ "$WTOK" = 1 ] || PL="could not diff the working tree; $PL"
+if [ "$RC" = 0 ] && [ "$WTOK" = 1 ] && grep -q CLEAN "$LOG/privacy.log"; then st=PASS; else st=FAIL; fi
 record privacy 1 "$st" "$RC" "$SECS" "$PL" ""
 
 # d/e. apps
