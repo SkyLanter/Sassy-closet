@@ -18,7 +18,7 @@ function storesAndClearsCopiedTimer(rel: string, delayMs: number): void {
   assert.equal(source.includes("window.clearTimeout("), true, `${rel} must clear the timer`);
   assert.match(
     source,
-    /return\s*\(\)\s*=>\s*\{[^}]*clearTimeout/s,
+    /return\s*\(\)\s*=>\s*\{[^}]*clearTimeout/,
     `${rel} must clear the timer in a useEffect cleanup`,
   );
 }
@@ -37,7 +37,7 @@ test("admin console stores and clears toast timers", () => {
   assert.equal(source.includes("clearTimeout"), true, "admin console must clear toast timers");
   assert.match(
     source,
-    /return\s*\(\)\s*=>\s*\{[^}]*clearTimeout/s,
+    /return\s*\(\)\s*=>\s*\{[^}]*clearTimeout/,
     "admin console must clear toast timers in a useEffect cleanup",
   );
   const timeouts = source.match(/window\.setTimeout\(/g) ?? [];
