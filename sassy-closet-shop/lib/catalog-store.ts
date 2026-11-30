@@ -746,13 +746,16 @@ export type BlobStoreHealth = {
   configured: boolean;
   prefix: string;
   path: string;
-  listed: string[];
   schema: string | null;
   catalogSiteId: string | null;
   readable: boolean;
 };
 
-/** Read-only Blob prefix inspect. Never writes persist-probe or catalog.v1. `port` is a test seam only. */
+/**
+ * Read-only check of catalog.v1.json by path. No folder list: list calls are
+ * metered and rate limited, and the result was never public. Never writes
+ * persist-probe or catalog.v1. `port` is a test seam only.
+ */
 export async function inspectBlobStoreHealth(
   options: { port?: BlobCatalogPort } = {},
 ): Promise<BlobStoreHealth> {
@@ -762,7 +765,6 @@ export async function inspectBlobStoreHealth(
     configured: blobConfigured(),
     prefix,
     path: catalogPath,
-    listed: [],
     schema: null,
     catalogSiteId: null,
     readable: false,
@@ -772,18 +774,15 @@ export async function inspectBlobStoreHealth(
   }
   try {
     const port = options.port ?? createVercelBlobPort();
-    const blobs = await port.list(prefix);
-    const listed = blobs.map((blob) => blob.pathname);
     const raw = await readJsonFromBlobPort(port, catalogPath);
     if (raw === null) {
-      return { ...empty, configured: true, listed };
+      return { ...empty, configured: true };
     }
     const document = parseCatalogDocument(raw);
     return {
       configured: true,
       prefix,
       path: catalogPath,
-      listed,
       schema: document.schema,
       catalogSiteId: document.siteId,
       readable: true,
