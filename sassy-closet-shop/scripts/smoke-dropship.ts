@@ -93,8 +93,31 @@ if (shopVisibleLooks([photoLessA03]).some((look) => look.ma === "A03")) {
 if (!shopVisibleProducts([photoLessA03]).some((product) => product.ma === "A03")) {
   fail("Admin catalog may still keep a photo-less extra");
 }
-if (shopVisibleLooks(seed.products).some((look) => look.ma === "D02")) {
-  fail("Do not invent D02 as a shop look — D02 is editorial hero only");
+const seedD02 = seed.products.find((product) => product.ma === "D02");
+if (!seedD02 || toShopLook(seedD02).images.length === 0) {
+  fail("Seed D02 must have its own photos");
+}
+const d02PriceUsd = shopSafeProduct(seedD02).priceUsd;
+if (
+  !shopVisibleProducts(seed.products).some(
+    (product) => product.ma === "D02" && product.priceUsd === d02PriceUsd,
+  )
+) {
+  fail("Seed D02 must list in shopVisibleProducts at the catalog USD");
+}
+if (
+  !shopVisibleLooks(seed.products).some(
+    (look) => look.ma === "D02" && look.priceUsd === d02PriceUsd,
+  )
+) {
+  fail("Seed D02 must list in shopVisibleLooks at the catalog USD");
+}
+if (
+  shopVisibleLooks(seed.products.filter((product) => product.ma !== "D02")).some(
+    (look) => look.ma === "D02",
+  )
+) {
+  fail("Do not invent a D02 look when the catalog has none");
 }
 
 if (warehouseVoiceError("One unique top on hand.", "Áo.", "dropship") !== WAREHOUSE_ON_HAND_ERROR) {
