@@ -5,7 +5,7 @@ import daily_shop_check as d
 import export_daily_inputs as x
 
 DATE = "2026-11-29"
-ALLOWED_ITEM_KEYS = {"ma", "live", "sellUsd", "held"}
+ALLOWED_ITEM_KEYS = {"ma", "live", "hold", "sellUsd", "held"}
 
 
 def _write(path, data):
@@ -32,18 +32,53 @@ def _item(snap, ma):
     return rows[0]
 
 
-def test_hold_held_ma_is_live_and_fails(tmp_path):
-    snap, _ = export_snapshot(tmp_path, [{"ma": "K03", "status": "hold", "priceUsd": 30}], held=["K03"])
-    assert _item(snap, "K03")["live"] is True
+S06_OK = {"ma": "S06", "status": "available", "priceUsd": 25}
+
+
+def test_hold_held_ma_is_not_live_and_does_not_fail(tmp_path):
+    # SP-1: shop hides a held.json mã even at status hold (shopVisibleProducts / hold_off_list).
+    snap, _ = export_snapshot(tmp_path, [{"ma": "K03", "status": "hold", "priceUsd": 30}, S06_OK], held=["K03"])
+    item = _item(snap, "K03")
+    assert item["live"] is False and item["hold"] is False and item["held"] is True
     sec = d.judge_snapshot(snap)
-    assert sec["status"] == "FAIL"
-    assert any("held mã live: K03" in line for line in sec["fail"])
+    assert sec["status"] == "PASS" and sec["fail"] == [] and sec["warn"] == []
+
+
+def test_hold_row_not_held_has_no_price_warn(tmp_path):
+    snap, _ = export_snapshot(tmp_path, [{"ma": "K03", "status": "hold", "priceUsd": 30}, S06_OK])
+    assert _item(snap, "K03") == {"ma": "K03", "live": True, "hold": True, "sellUsd": None, "held": False}
+    sec = d.judge_snapshot(snap)
+    assert sec["status"] == "PASS" and sec["warn"] == []
+
+
+def test_available_row_without_price_still_warns(tmp_path):
+    snap, _ = export_snapshot(tmp_path, [{"ma": "Z93", "status": "available"}, S06_OK])
+    assert _item(snap, "Z93")["hold"] is False
+    assert "live mã without $ price: Z93" in d.judge_snapshot(snap)["warn"]
+
+
+def test_available_held_ma_still_fails(tmp_path):
+    snap, _ = export_snapshot(tmp_path, [{"ma": "K03", "status": "available", "priceUsd": 30}, S06_OK],
+                              held=["K03"])
+    item = _item(snap, "K03")
+    assert item["live"] is True and item["hold"] is False
+    assert "held mã live: K03" in d.judge_snapshot(snap)["fail"]
+
+
+def test_old_snapshot_without_hold_key_behaves_as_before():
+    snap = {"schema": "daily-inputs/v1", "date": DATE, "items": [
+        {"ma": "K03", "live": True, "sellUsd": None, "held": True},
+        {"ma": "S06", "live": True, "sellUsd": 25, "held": False}]}
+    sec = d.judge_snapshot(snap)
+    assert "held mã live: K03" in sec["fail"]
+    assert "live mã without $ price: K03" in sec["warn"]
 
 
 def test_hold_s06_is_live_and_fails_lock(tmp_path):
     snap, _ = export_snapshot(tmp_path, [{"ma": "S06", "status": "hold", "priceUsd": 25}])
     item = _item(snap, "S06")
-    assert item["live"] is True and item["sellUsd"] is None
+    assert item["live"] is True and item["hold"] is True and item["sellUsd"] is None
+    assert d.S06_LOCK == 25
     sec = d.judge_snapshot(snap)
     assert sec["status"] == "FAIL"
     assert f"S06 off ${d.S06_LOCK} lock: None" in sec["fail"]
@@ -105,4 +140,5 @@ def test_cli_writes_hold_as_live(tmp_path):
     snap = json.loads((out / "snapshot.json").read_text(encoding="utf-8"))
     item = _item(snap, "K03")
     assert item["live"] is True and item["sellUsd"] is None
+    assert item["hold"] is True
     assert set(item) == ALLOWED_ITEM_KEYS
