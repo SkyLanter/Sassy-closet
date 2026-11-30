@@ -11,6 +11,21 @@ import { isOffLiveSell } from "@/lib/held-incomplete";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
+const REMOTE_PHOTO_TIMEOUT_MS = 10_000;
+const REMOTE_PHOTO_MAX_BYTES = 8 * 1024 * 1024;
+
+/** A remote catalog photo is served only as a raster image. SVG and non-images fall back. */
+function remotePhotoType(header: string | null): string | null {
+  const raw = (header ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+  if (!raw) {
+    return "image/jpeg"; // unchanged default when the host sends no type
+  }
+  if (!raw.startsWith("image/") || raw === "image/svg+xml") {
+    return null;
+  }
+  return raw;
+}
+
 const FILE_RE = /^(cover(?:-[a-f0-9]{8,})?|photo-\d+)\.(jpe?g|png|webp)$/i;
 
 function mimeFor(fileName: string): string {
@@ -100,12 +115,20 @@ async function bytesFromCatalogSrc(
       const response = await fetch(src, {
         cache: "no-store",
         headers: { "Cache-Control": "no-cache" },
+        signal: AbortSignal.timeout(REMOTE_PHOTO_TIMEOUT_MS),
       });
       if (!response.ok) {
         return readPublicCover(ma);
       }
+      const type = remotePhotoType(response.headers.get("content-type"));
+      const declared = Number(response.headers.get("content-length") ?? "");
+      if (!type || (Number.isFinite(declared) && declared > REMOTE_PHOTO_MAX_BYTES)) {
+        return readPublicCover(ma);
+      }
       const body = Buffer.from(await response.arrayBuffer());
-      const type = response.headers.get("content-type") || "image/jpeg";
+      if (body.byteLength > REMOTE_PHOTO_MAX_BYTES) {
+        return readPublicCover(ma);
+      }
       return { body, type };
     } catch {
       return readPublicCover(ma);
@@ -120,6 +143,7 @@ function imageResponse(payload: { body: Buffer; type: string }): NextResponse {
     headers: {
       ...NO_STORE_HEADERS,
       "Content-Type": payload.type,
+      "X-Content-Type-Options": "nosniff",
     },
   });
 }
