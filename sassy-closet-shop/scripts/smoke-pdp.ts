@@ -362,18 +362,18 @@ if (letterPickerOptions().map((option) => option.letter).join(",") !== MA_LETTER
 if (letterPickerOptions()[0]?.label !== "A · Tops") {
   fail("Admin letter picker must stay A · Tops");
 }
-if (letterPickerOptions().find((option) => option.letter === "Q")?.label !== "Q · Bottoms") {
-  fail("Admin letter picker must stay Q · Bottoms");
+if (letterPickerOptions().find((option) => option.letter === "Q")?.label !== "Q · Pants") {
+  fail("Admin letter picker must stay Q · Pants");
 }
-if (letterPickerOptions().find((option) => option.letter === "G")?.label !== "G · Shoes/High heels 35–41") {
-  fail("Admin letter picker must stay G · Shoes/High heels 35–41");
+if (letterPickerOptions().find((option) => option.letter === "G")?.label !== "G · Shoes") {
+  fail("Admin letter picker must stay G · Shoes");
 }
-if (letterPickerOptions().find((option) => option.letter === "H")?.label !== "H · Hair accessories") {
-  fail("Admin letter picker must stay H · Hair accessories");
+if (letterPickerOptions().find((option) => option.letter === "H")?.label !== "H · Hair") {
+  fail("Admin letter picker must stay H · Hair");
 }
 const productsLib = readFileSync(path.join(process.cwd(), "lib/products.ts"), "utf8");
-if (!productsLib.includes("return [...MA_LETTERS]")) {
-  fail("Nav/filters/tiles must list every Boss letter, including empty ones");
+if (!productsLib.includes("FEATURED_TYPE_ORDER.filter((type) => present.has(type))")) {
+  fail("Nav/filters/tiles list only letters that have looks");
 }
 if (lookCountLabel(2, true) !== "2 looks nữa · 2 more looks") {
   fail("Related look count must stay bilingual like more photos");
