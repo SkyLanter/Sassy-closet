@@ -3,6 +3,8 @@
 The commit range covers commits only. A private line still in the working tree
 (staged or unstaged) must fail the privacy step.
 Untracked, non-ignored files are scanned too (SP-3); symlinks are skipped.
+An untracked file must be scanned as a new-file diff so the allowlist and the
+log use the repo-relative path (DD-AI).
 """
 from __future__ import annotations
 
@@ -181,3 +183,61 @@ def test_untracked_node_modules_link_is_not_scanned(fake, tmp_path):
     assert by["privacy"]["status"] == "PASS"
     assert by["working-tree"]["status"] == "PASS"
     assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+def test_allowlisted_untracked_test_new_is_clean(fake):
+    """Allowlisted untracked scripts/tests/test_new.py is PASS/CLEAN (DD-AI 1)."""
+    repo, base, env = fake
+    (repo / "data" / "privacy-allowlist.json").write_text(
+        '[{"path": "scripts/tests/test_new.py", "reason": "Synthetic test file; planted values only."}]\n',
+        encoding="utf-8",
+    )
+    _git(repo, "add", "data/privacy-allowlist.json")
+    _git(repo, "commit", "-qm", "allow")
+    p = repo / "scripts" / "tests" / "test_new.py"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(_planted(), encoding="utf-8")
+    proc, by = _status(repo, base, env)
+    log = (latest(repo) / "privacy.log").read_text(encoding="utf-8")
+    assert by["privacy"]["status"] == "PASS", log
+    assert "CLEAN" in log
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "HARD RECHECK: PASS" in proc.stdout
+
+
+def test_untracked_nested_path_is_logged_in_full(fake):
+    """Planted untracked sub/dir/name.md FAILs with the repo path in privacy.log (DD-AI 2)."""
+    repo, base, env = fake
+    name = "sub/dir/name.md"
+    p = repo / name
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(_planted(), encoding="utf-8")
+    proc, by = _status(repo, base, env)
+    log = (latest(repo) / "privacy.log").read_text(encoding="utf-8")
+    assert by["privacy"]["status"] == "FAIL"
+    assert "sub/dir/name.md" in log, log
+    assert proc.returncode != 0
+    assert "HARD RECHECK: FAIL" in proc.stdout
+
+
+def test_oversized_clean_untracked_plus_planted_fails(fake):
+    """A clean untracked file over 5 MiB plus a planted file FAILs (DD-AI 3)."""
+    repo, base, env = fake
+    (repo / "bulk.txt").write_bytes(b"a" * (5 * 1024 * 1024 + 1))
+    (repo / "planted.md").write_text(_planted(), encoding="utf-8")
+    proc, by = _status(repo, base, env)
+    assert by["privacy"]["status"] == "FAIL"
+    assert proc.returncode != 0
+    assert "HARD RECHECK: FAIL" in proc.stdout
+
+
+def test_untracked_binary_stays_pass(fake):
+    """An untracked binary is not a privacy hit (DD-AI 4)."""
+    repo, base, env = fake
+    (repo / "blob.bin").write_bytes(b"\x00\x01\x02binary")
+    proc, by = _status(repo, base, env)
+    log = (latest(repo) / "privacy.log").read_text(encoding="utf-8")
+    assert by["privacy"]["status"] == "PASS", log
+    assert "CLEAN" in log
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "HARD RECHECK: PASS" in proc.stdout
