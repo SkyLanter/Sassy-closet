@@ -92,6 +92,19 @@ def test_held_share_card_or_photo_live_is_fail(monkeypatch, path, label):
     assert s["fail"] == [f"sassycloset.vercel.app: held S19 {label} {path} -> 200 (want 404)"]
 
 
+@pytest.mark.parametrize("path,key", [("/share/m/S14", "held_share"), ("/products/S14/cover.jpg", "held_cover")])
+def test_share_card_or_photo_checked_for_every_held_ma(monkeypatch, path, key):
+    # S14 is in the default list but is not the last mã checked; its live share
+    # card / cover must still FAIL and stay in the host record.
+    fake(monkeypatch, pages={"https://sassycloset.vercel.app" + path: (200, "S14", "")})
+    s = hh.run()
+    assert s["overall"] == "FAIL" and len(s["fail"]) == 1 and "held S14" in s["fail"][0]
+    host = next(r for r in s["hosts"] if r["host"] == "sassycloset.vercel.app")
+    assert host[key]["status"] == "S14 200" and "Q02" not in host[key]["mas"]
+    # --held-ma S19 checks only S19, so S14's live share card / cover is not seen.
+    assert hh.run(held_ma="S19")["overall"] == "PASS"
+
+
 def test_s06_off_25_is_fail(monkeypatch):
     fake(monkeypatch, pages={"https://sassycloset.vercel.app/m/S06": (200, "$26 $250", "")})
     s = hh.run()
