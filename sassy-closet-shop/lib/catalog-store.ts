@@ -463,11 +463,16 @@ export type CatalogReadRecord = {
 /**
  * Stored catalog bytes only (Blob/KV/local) — no shop hydrate overlays.
  * Hub copy / backups must use this so seed photos/prices never stamp live identity.
+ * When Blob is configured, a Blob read error throws: KV and data/live-catalog.json
+ * are older copies, and a write script must never edit one and push it over live.
+ * A real Blob miss (null) still falls through. `blobPort` is a test seam only.
  */
-export async function readStoredCatalogRecord(): Promise<CatalogReadRecord | null> {
+export async function readStoredCatalogRecord(
+  options: { blobPort?: BlobCatalogPort } = {},
+): Promise<CatalogReadRecord | null> {
   if (blobConfigured()) {
     try {
-      const document = await readCatalogFromBlobPort(createVercelBlobPort());
+      const document = await readCatalogFromBlobPort(options.blobPort ?? createVercelBlobPort());
       if (document) {
         return { document: parseCatalogDocument(document), source: "blob" };
       }
@@ -476,6 +481,10 @@ export async function readStoredCatalogRecord(): Promise<CatalogReadRecord | nul
         throw error;
       }
       console.error("Stored Blob catalog read failed.", error);
+      throw new Error(
+        "Stored Blob catalog read failed; not falling back to KV or the local file. Retry when Blob is reachable.",
+        { cause: error },
+      );
     }
   }
 
