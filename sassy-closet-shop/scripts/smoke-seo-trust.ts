@@ -147,9 +147,6 @@ if (/\$\d/.test(inboxCard.detail ?? "") || /\$\d/.test(inboxDesc) || /\bHold\b/.
 }
 // Single source: data/held.json via lib/held-incomplete (do not hard-code mãs here).
 const HELD_OFF_SELL: readonly string[] = [...HELD_INCOMPLETE_MAS, ...NEVER_LIST_MAS];
-if (seed.products.some((product) => product.ma === "Q02")) {
-  fail("Q02 must stay unlisted");
-}
 for (const ma of HELD_OFF_SELL) {
   if (seed.products.some((product) => product.ma === ma)) {
     fail(`${ma} must stay off sell`);
