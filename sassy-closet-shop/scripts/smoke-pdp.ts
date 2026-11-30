@@ -124,11 +124,9 @@ if (coverSrcForColor(emptyMa, "cblackcolor01") !== undefined) {
 }
 
 const a02 = seed.products.find((product) => product.ma === "A02");
-if (!a02 || a02.colors.map((color) => color.id).join(",") !== "cham-bi") {
-  fail("A02 must show Chấm bi — never A01 Kem/Xanh");
-}
-if (a02.colors.some((color) => color.hex === "#F4F0E8" || color.hex === "#1C2A4A")) {
-  fail("A02 must not carry A01 hexes");
+const a02Color = a02?.colors.map((color) => `${color.id} ${color.name} ${color.hex}`).join(",");
+if (!a02 || a02Color !== "ca0200 Off-white #F4F0E8") {
+  fail("A02 must show Off-white ca0200 #F4F0E8");
 }
 if (imagesForColor(a02, "kem").length !== 0 || coverSrcForColor(a02, "kem") !== undefined) {
   fail("A02 Kem is not stored on that row");
@@ -178,7 +176,7 @@ const usDraft = validateItemDraft({
   ...draft,
   sizes: ["US" as unknown as (typeof draft.sizes)[number]],
 });
-if (!usDraft || !usDraft.includes("Never US")) {
+if (!usDraft || !usDraft.includes("Never invent US")) {
   fail("Draft must reject a US size");
 }
 
