@@ -26,7 +26,11 @@ function remotePhotoType(header: string | null): string | null {
   return raw;
 }
 
-const FILE_RE = /^(cover(?:-[a-f0-9]{8,})?|photo-\d+)\.(jpe?g|png|webp)$/i;
+// Catalog gallery names only: cover[-word…], photo-word[-word…], migrated-<hex>.
+// Segments are [a-z0-9] only, so no dot, slash, backslash, or percent can get through;
+// exactly one raster extension. Held/unsellable gates and #428 remote checks still apply.
+const FILE_RE =
+  /^(?:cover(?:-[a-z0-9]{1,64}){0,4}|photo(?:-[a-z0-9]{1,64}){1,4}|migrated-[a-f0-9]{8,64})\.(?:jpe?g|png|webp)$/i;
 
 function mimeFor(fileName: string): string {
   const ext = path.extname(fileName).toLowerCase();
