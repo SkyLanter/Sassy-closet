@@ -1,11 +1,10 @@
 # CLAUDE.md — Standing shop rules
 
 ## Design
-- Keep Luxubu's current design as-is.
-- No visual, layout, color, font, spacing, or copy changes unless Boss explicitly asks.
-- Bug fixes must be near-zero visual change.
-- Small improvements to the current design only; extra design minimal.
-- No new features or behavior.
+- Boss (2026-11-30): "keep the visual change as least as possible especially our sell site, you can improve on features and fix bugs."
+- Keep visual change as small as possible, strictest on the sell site (`sassy-closet-shop`); keep Luxubu's current design.
+- Feature improvements and bug fixes are OK.
+- No layout, color, font, or copy redesign unless Boss explicitly asks.
 
 ## Prices and holds
 - Never change prices, the price formula or tiers, `held.json`, or S06 ($25).
