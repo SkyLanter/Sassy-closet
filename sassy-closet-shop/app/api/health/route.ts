@@ -3,7 +3,7 @@ import { inspectCatalogIntegrity, isCatalogCorruptError } from "@/lib/catalog-in
 import { CATALOG_SCHEMA, KNOWN_SEED_MAS } from "@/lib/catalog-contract";
 import { inspectBlobStoreHealth, readLiveCatalogRecord } from "@/lib/catalog-store";
 import { catalogPublicSafety } from "@/lib/public-safety";
-import { publicShopHealth, SHOP_HEALTH_HEADERS, shopHealthError } from "@/lib/shop-health";
+import { catalogSourceOk, publicShopHealth, SHOP_HEALTH_HEADERS, shopHealthError } from "@/lib/shop-health";
 import { shopVisibleProducts } from "@/lib/site-settings";
 
 export const dynamic = "force-dynamic";
@@ -33,6 +33,7 @@ export async function GET() {
   ).length;
   const body = publicShopHealth({
     ok:
+      catalogSourceOk(record.source, blob) &&
       schemaOk &&
       missingKnown.length === 0 &&
       publicSafety.ok &&

@@ -87,7 +87,7 @@ def _serve(routes, seen):
 
 
 HEALTHY = {
-    "/api/health": (200, '{"reading":"blob","productCount":62}'),
+    "/api/health": (200, '{"reading":"blob","blob":{"configured":true,"readable":true},"productCount":62}'),
     "/m/S06": (200, "<p>$25</p>"),
     "/": (200, "<h1>intake</h1>"),
 }
