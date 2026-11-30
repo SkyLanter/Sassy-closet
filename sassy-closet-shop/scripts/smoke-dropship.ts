@@ -185,22 +185,22 @@ const extraOps = overlayCustomerStockVoice({
     ...seed.products,
     {
       ...seedA01,
-      ma: "A03",
+      ma: "A99",
       titleEn: "Top",
       titleVn: "Áo",
-      descriptionEn: "One unique top. Message A03 to order — sourced after you inbox.",
-      descriptionVn: "Áo độc bản. Nhắn tin A03 để đặt.",
+      descriptionEn: "One unique top. Message A99 to order — sourced after you inbox.",
+      descriptionVn: "Áo độc bản. Nhắn tin A99 để đặt.",
     },
   ],
 });
-const cleanedA03 = extraOps.products.find((product) => product.ma === "A03");
-if (!cleanedA03 || cleanedA03.descriptionEn !== "" || cleanedA03.descriptionVn !== "") {
+const cleanedA99 = extraOps.products.find((product) => product.ma === "A99");
+if (!cleanedA99 || cleanedA99.descriptionEn !== "" || cleanedA99.descriptionVn !== "") {
   fail("Extra mãs with invented unique/ops copy must overlay to a blank description");
 }
-if (/unique|listed |độc bản|sourced after/i.test(`${cleanedA03.descriptionEn} ${cleanedA03.descriptionVn}`)) {
+if (/unique|listed |độc bản|sourced after/i.test(`${cleanedA99.descriptionEn} ${cleanedA99.descriptionVn}`)) {
   fail("Blanked extra copy must not keep filler words");
 }
-if (listedLookDescriptionEn("A03") !== "" || listedLookDescriptionVn("A03") !== "") {
+if (listedLookDescriptionEn("A99") !== "" || listedLookDescriptionVn("A99") !== "") {
   fail("Do not invent listed-look filler for extras");
 }
 
