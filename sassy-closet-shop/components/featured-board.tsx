@@ -569,7 +569,7 @@ export function FeaturedBoard({
             translate="no"
             className="liquid-glass-chip mt-8 inline-flex min-h-11 max-w-[calc(100vw-6.25rem)] touch-manipulation select-none items-center whitespace-nowrap rounded-full border border-gold/45 px-3 text-[11px] font-medium tracking-[0.16em] text-ink"
           >
-            ← Quay lại / Back
+            ← Back
           </a>
         ) : null}
       </div>

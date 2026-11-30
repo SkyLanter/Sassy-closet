@@ -131,9 +131,10 @@ test("featured board source: exit, spy, and bottom sections", () => {
   const spy = source.slice(spyStart, spyEnd);
   assert.match(spy, /let next: Filter = landingType \?\? "all"/);
   assert.equal(source.includes("scrollIntoView"), false);
-  assert.equal(source.includes("← Quay lại / Back"), true);
+  assert.equal(source.includes("← Back"), true);
+  assert.equal(source.includes("Quay lại"), false);
   assert.equal(source.includes('data-testid="category-back"'), true);
-  const backAt = source.indexOf("← Quay lại / Back");
+  const backAt = source.indexOf("← Back");
   assert.match(source.slice(Math.max(0, backAt - 600), backAt), /landingType/);
   assert.equal(
     source.includes(
