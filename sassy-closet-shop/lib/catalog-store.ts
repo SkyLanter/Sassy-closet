@@ -463,11 +463,14 @@ export type CatalogReadRecord = {
 /**
  * Stored catalog bytes only (Blob/KV/local) — no shop hydrate overlays.
  * Hub copy / backups must use this so seed photos/prices never stamp live identity.
+ * `blobPort` is a test seam only.
  */
-export async function readStoredCatalogRecord(): Promise<CatalogReadRecord | null> {
+export async function readStoredCatalogRecord(
+  options: { blobPort?: BlobCatalogPort } = {},
+): Promise<CatalogReadRecord | null> {
   if (blobConfigured()) {
     try {
-      const document = await readCatalogFromBlobPort(createVercelBlobPort());
+      const document = await readCatalogFromBlobPort(options.blobPort ?? createVercelBlobPort());
       if (document) {
         return { document: parseCatalogDocument(document), source: "blob" };
       }
