@@ -77,6 +77,41 @@ def test_default_checks_every_held_ma_not_only_s19(monkeypatch):
     assert "S19" in held and "S14" in held and "Q02" not in held
 
 
+def test_unheld_q02_404_or_200_passes_other_status_fails(monkeypatch):
+    fake(monkeypatch)
+    absent = hh.run()
+    assert absent["overall"] == "PASS", absent["fail"]
+    assert not any("Q02" in item for item in absent["fail"])
+    fake(
+        monkeypatch,
+        pages={
+            "https://sassycloset.vercel.app/m/Q02": (200, "listed", ""),
+            "https://sassy-closet-shop.vercel.app/m/Q02": (200, "listed", ""),
+        },
+    )
+    listed = hh.run()
+    assert listed["overall"] == "PASS", listed["fail"]
+    assert not any("held Q02" in item for item in listed["fail"])
+    fake(monkeypatch, pages={"https://sassycloset.vercel.app/m/Q02": (500, "", "")})
+    broken = hh.run()
+    assert broken["overall"] == "FAIL"
+    assert any("Q02 PDP -> 500 (want 404 absent or 200 listed)" in item for item in broken["fail"])
+
+
+def test_held_q02_404_passes_and_200_is_the_normal_held_fail(monkeypatch):
+    real = hh.default_held_mas()
+    assert "Q02" not in real
+    monkeypatch.setattr(hh, "default_held_mas", lambda: [*real, "Q02"])
+    fake(monkeypatch)
+    absent = hh.run()
+    assert absent["overall"] == "PASS", absent["fail"]
+    fake(monkeypatch, pages={"https://sassycloset.vercel.app/m/Q02": (200, "live", "")})
+    live = hh.run()
+    assert live["overall"] == "FAIL"
+    assert any("held Q02 PDP -> 200 (want 404)" in item for item in live["fail"])
+    assert not any("absent or 200 listed" in item for item in live["fail"])
+
+
 def test_held_ma_override_checks_only_that_ma(monkeypatch):
     fake(monkeypatch, pages={"https://sassycloset.vercel.app/m/S14": (200, "S14", "")})
     assert hh.run(held_ma="S19")["overall"] == "PASS"
