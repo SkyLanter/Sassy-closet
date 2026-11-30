@@ -21,6 +21,9 @@ const EXTRA = [
   "photo-purple-back.jpg",
   "cover-v2.jpg",
   "migrated-127bd7126324.jpg",
+  // Forms the old pattern already allowed must keep working.
+  "photo-7.jpg",
+  "cover-1a2b3c4d.webp",
 ];
 
 const BAD = [
@@ -28,7 +31,8 @@ const BAD = [
   "photo-petbear.svg.jpg", "../cover.jpg", "..", "photo-a/b.jpg", "photo-a\\b.jpg", "photo-..jpg",
   "photo.jpg", "photo-.jpg", "photo--x.jpg", "photo-x_y.jpg", "photo-x%2Fy.jpg", "photo x.jpg",
   "evil.jpg", "migrated-xyz.jpg", "migrated-127bd7126324-x.jpg", `photo-${"a".repeat(65)}.jpg`,
-  "photo-a-b-c-d-e.jpg",
+  "photo-a-b-c-d-e.jpg", "", ".jpg", "cover-.jpg", "cover--a.jpg", "photo-a-.jpg",
+  "photo-%2e%2e.jpg", "photo-x%5Cy.jpg", "cover.jpg.svg", "cover.svg.jpg", "photo-1.jpg\n",
 ];
 
 type Ctx = { call: (ma: string, file: string) => Promise<Response>; fetches: () => number };
