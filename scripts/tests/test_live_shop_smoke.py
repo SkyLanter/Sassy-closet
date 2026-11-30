@@ -41,7 +41,7 @@ def _run(routes, *args, held="k3 Q02"):
 
 
 GOOD = {
-    "/api/health": (200, '{"reading":"blob","productCount":62}'),
+    "/api/health": (200, '{"reading":"blob","blob":{"configured":true,"readable":true},"productCount":62}'),
     "/m/S06": (200, "<p>$25</p>"),
     "/": (200, "<h1>intake</h1>"),
 }
@@ -108,3 +108,15 @@ def test_held_q02_still_must_404():
     p, _ = _run(dict(GOOD, **{"/m/Q02": (200, "x")}), held="k3 Q02")
     assert p.returncode == 1 and "HELD MÃ VISIBLE" in p.stdout
     assert "normal mã" not in p.stdout
+
+
+def test_health_blob_not_readable_fails():
+    r = dict(GOOD, **{"/api/health": (200, '{"reading":"blob","blob":{"configured":true,"readable":false},"productCount":62}')})
+    p, _ = _run(r)
+    assert p.returncode == 1 and "readable=False" in p.stdout
+
+
+def test_health_without_blob_flags_fails():
+    r = dict(GOOD, **{"/api/health": (200, '{"reading":"blob","productCount":62}')})
+    p, _ = _run(r)
+    assert p.returncode == 1 and "readable=False" in p.stdout

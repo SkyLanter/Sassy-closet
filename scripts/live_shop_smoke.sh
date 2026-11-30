@@ -35,7 +35,7 @@ Q02_HELD=0; case " $HELD " in *" Q02 "*) Q02_HELD=1;; esac
 if [ "$DRY" = 1 ]; then
   echo "DRY RUN (no network). shops=[$SHOPS] intake=$INTAKE"
   for s in $SHOPS; do
-    echo "CHECK GET  $s/api/health -> 200 reading=blob, productCount>=$MIN"
+    echo "CHECK GET  $s/api/health -> 200 reading=blob, blob.readable=true, productCount>=$MIN"
     echo "CHECK GET  $s/m/S06 -> 200 shows \$25"
     for m in $HELD; do
       echo "CHECK GET  $s/m/$m -> 404 (held)"
@@ -56,9 +56,9 @@ get() { curl -s -m "$T" -o "$TMP/body" -w '%{http_code}' "$1" 2>/dev/null || ech
 res() { if [ "$1" = ok ]; then echo "PASS  $2"; else echo "FAIL  $2  ($3)"; FAILS=$((FAILS+1)); fi; }
 for s in $SHOPS; do
   c=$(get "$s/api/health")
-  r=$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(d.get("reading"),int(d.get("productCount") or 0))' "$TMP/body" 2>/dev/null || echo "? 0")
-  rd=${r% *}; n=${r#* }
-  { [ "$c" = 200 ] && [ "$rd" = blob ] && [ "$n" -ge "$MIN" ]; } && res ok "$s health reading=blob, catalog=$n" || res no "$s health" "http $c reading=$rd catalog=$n"
+  r=$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(d.get("reading"),(d.get("blob") or {}).get("readable") is True,int(d.get("productCount") or 0))' "$TMP/body" 2>/dev/null || echo "? False 0")
+  read -r rd rb n <<<"$r"
+  { [ "$c" = 200 ] && [ "$rd" = blob ] && [ "$rb" = True ] && [ "$n" -ge "$MIN" ]; } && res ok "$s health reading=blob, blob readable, catalog=$n" || res no "$s health" "http $c reading=$rd readable=$rb catalog=$n"
   c=$(get "$s/m/S06"); { [ "$c" = 200 ] && grep -q '\$25' "$TMP/body"; } && res ok "$s /m/S06 shows \$25" || res no "$s /m/S06 \$25" "http $c - S06 MUST BE \$25, tell Boss"
   for m in $HELD; do
     c=$(get "$s/m/$m"); [ "$c" = 404 ] && res ok "$s /m/$m 404 (held)" || res no "$s /m/$m held" "http $c - HELD MÃ VISIBLE, tell Boss"
