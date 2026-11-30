@@ -7,6 +7,8 @@ import {
   type ShopCatalogPort,
 } from "@/lib/shop-catalog";
 
+type ShopBlobSdk = { get: typeof get; put: typeof put };
+
 function isMissingFile(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT";
 }
@@ -36,11 +38,11 @@ export function createFileShopCatalogPort(filePath: string): ShopCatalogPort {
  * intake project's BLOB_READ_WRITE_TOKEN / BLOB_STORE_ID, so this writes the
  * shop store at sassy-closet-shop/catalog.v1.json.
  */
-export function createVercelShopCatalogPort(token: string): ShopCatalogPort {
+export function createVercelShopCatalogPort(token: string, sdk: ShopBlobSdk = { get, put }): ShopCatalogPort {
   return {
     async read() {
       try {
-        const result = await get(SHOP_CATALOG_BLOB_PATH, {
+        const result = await sdk.get(SHOP_CATALOG_BLOB_PATH, {
           access: "public",
           token,
           useCache: false,
@@ -62,7 +64,7 @@ export function createVercelShopCatalogPort(token: string): ShopCatalogPort {
       }
     },
     async write(body) {
-      const blob = await put(SHOP_CATALOG_BLOB_PATH, body, {
+      const blob = await sdk.put(SHOP_CATALOG_BLOB_PATH, body, {
         access: "public",
         token,
         addRandomSuffix: false,
