@@ -73,6 +73,14 @@ if (
 if (root.other?.["format-detection"] !== "telephone=no, date=no, address=no, email=no") {
   fail("iOS must not linkify prices as phone numbers");
 }
+{
+  const images = root.openGraph?.images;
+  const image = Array.isArray(images) ? images[0] : undefined;
+  const url = image && typeof image === "object" && "url" in image ? String(image.url) : "";
+  if (!url.endsWith("/opengraph-image") || url.includes("?")) {
+    fail("rootSeo() with no args must stay a bare /opengraph-image");
+  }
+}
 
 const a01 = seed.products.find((product) => product.ma === "A01");
 const a02 = seed.products.find((product) => product.ma === "A02");

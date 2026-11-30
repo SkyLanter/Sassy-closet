@@ -64,10 +64,10 @@ function shareImage(path: string, alt: string): NonNullable<Metadata["openGraph"
   ];
 }
 
-export function rootSeo(): Metadata {
+export function rootSeo(version?: string): Metadata {
   const origin = shopOrigin();
   const canonical = shopCanonical("/");
-  const images = shareImage("/opengraph-image", "Sassy Closet lookbook");
+  const images = shareImage(withShareVersion("/opengraph-image", version), "Sassy Closet lookbook");
   return {
     metadataBase: origin ? new URL(origin) : undefined,
     title: {
@@ -175,9 +175,9 @@ export function categorySeo(type: MaLetter, lookCount?: number, version?: string
   };
 }
 
-export function trustPageSeo(title: string, description: string, path: string): Metadata {
+export function trustPageSeo(title: string, description: string, path: string, version?: string): Metadata {
   const canonical = shopCanonical(path);
-  const images = shareImage("/opengraph-image", `${title} · ${SITE.name}`);
+  const images = shareImage(withShareVersion("/opengraph-image", version), `${title} · ${SITE.name}`);
   return {
     title,
     description,
