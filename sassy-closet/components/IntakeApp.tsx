@@ -173,12 +173,6 @@ export function IntakeApp({
         setSellerColors(
           item.colors.filter((color, index, all) => !colors.includes(color) && all.indexOf(color) === index),
         );
-        // Prefill cost from the seller's list ¥ (promo noted in the panel).
-        if (item.listCny) {
-          setCostCny(item.listCny);
-          const usd = convertCnyToUsd(item.listCny, fxRate);
-          if (usd !== null) setCostUsd(usd);
-        }
       } else {
         setTbState("blocked");
         setTbReason(data.reason || "Taobao chặn fetch tự động.");

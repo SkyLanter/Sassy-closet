@@ -17,7 +17,8 @@ test("Tra link clears the previous item and seller colors before fetching, and r
   assert.ok(iItem >= 0 && iItem < iFetch, `setTbItem(null) must run before fetch (index ${iItem}, fetch ${iFetch})`);
   assert.ok(iColors >= 0 && iColors < iFetch, `setSellerColors([]) must run before fetch (index ${iColors}, fetch ${iFetch})`);
   assert.equal(/setSellerColors\(\(current\)/.test(body), false, "must replace, not merge");
-  assert.equal(body.includes("if (item.listCny)"), true);
+  // #396: lookup must not prefill cost from item.listCny; see taobao-cost-not-list-price.test.ts.
+  assert.equal(body.includes("if (item.listCny)"), false);
 });
 
 test("find-by-photo input resets its value so the same file can be retried", () => {
