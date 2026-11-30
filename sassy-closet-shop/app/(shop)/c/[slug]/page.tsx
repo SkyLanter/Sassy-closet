@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { catalogShaOf } from "@/lib/catalog-sha";
+import { getCatalogDocument } from "@/lib/products";
 import { CategoryLandingScroll } from "@/components/category-landing-scroll";
 import { ContentWaveHost } from "@/components/content-wave";
 import { FeaturedBoard } from "@/components/featured-board";
@@ -26,7 +28,10 @@ export async function generateMetadata({
     return notFoundSeo();
   }
   const products = await getProducts();
-  return categorySeo(type, products.filter((product) => product.type === type).length);
+  const document = await getCatalogDocument();
+  const version = document.updatedAt?.trim() || catalogShaOf(document);
+  const lookCount = products.filter((product) => product.type === type).length;
+  return categorySeo(type, lookCount, version);
 }
 
 export default async function CategoryPage({
