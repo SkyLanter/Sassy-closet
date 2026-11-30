@@ -86,11 +86,13 @@ export function filterSlide(reduced: boolean, direction: number) {
       clipPath: "inset(0)",
       transition: pour,
     },
+    // DD-GLASS: the old looks recede on the same pour clock, so the incoming layer always
+    // pours over them. A shorter exit unmounted them mid-pour and flashed bare paper (hard cut).
     exit: {
       opacity: 1,
       x: -6 * direction,
       clipPath: exitTo,
-      transition: { duration: 0.18, ease: filterEase },
+      transition: pour,
     },
   };
 }

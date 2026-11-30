@@ -484,6 +484,7 @@ body {
 .pdp-rail,
 .ky-gallery-port {
   --fade: 1.25rem;
+  --peek-sliver: 10px;
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 100%;
@@ -540,6 +541,43 @@ body {
   --fade: 0;
   mask-image: none;
   -webkit-mask-image: none;
+}
+
+/* DD-GLASS: watery see-through sliver on the neighbor side only, so n>1 rails hint
+   "more photos" without the old paper-fade. Only --peek-sliver (10px) at the very edge
+   turns ~half see-through. It never goes fully clear, so the current garment is not cropped (P05).
+   Mask sits on the rail only and is not animated. Reduce Motion gets no mask (the rules
+   above stay none). Reduced Transparency kills it further down. */
+@media (prefers-reduced-motion: no-preference) {
+  .pdp-rail[data-gallery-roll="peek"][data-edge="start"],
+  .ky-gallery-port[data-gallery-roll="peek"][data-edge="start"] {
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - var(--peek-sliver)), rgb(0 0 0 / 0.5) 100%);
+    mask-image: linear-gradient(90deg, #000 calc(100% - var(--peek-sliver)), rgb(0 0 0 / 0.5) 100%);
+  }
+
+  .pdp-rail[data-gallery-roll="peek"][data-edge="end"],
+  .ky-gallery-port[data-gallery-roll="peek"][data-edge="end"] {
+    -webkit-mask-image: linear-gradient(270deg, #000 calc(100% - var(--peek-sliver)), rgb(0 0 0 / 0.5) 100%);
+    mask-image: linear-gradient(270deg, #000 calc(100% - var(--peek-sliver)), rgb(0 0 0 / 0.5) 100%);
+  }
+
+  .pdp-rail[data-gallery-roll="peek"][data-edge="both"],
+  .ky-gallery-port[data-gallery-roll="peek"][data-edge="both"] {
+    -webkit-mask-image: linear-gradient(
+      90deg,
+      rgb(0 0 0 / 0.5) 0,
+      #000 var(--peek-sliver),
+      #000 calc(100% - var(--peek-sliver)),
+      rgb(0 0 0 / 0.5) 100%
+    );
+    mask-image: linear-gradient(
+      90deg,
+      rgb(0 0 0 / 0.5) 0,
+      #000 var(--peek-sliver),
+      #000 calc(100% - var(--peek-sliver)),
+      rgb(0 0 0 / 0.5) 100%
+    );
+  }
 }
 
 .pdp-slide.ky-slide,
@@ -683,7 +721,9 @@ body {
   height: 100%;
 }
 
-/* One-shot L→R soft gold/paper sheen over shop looks only. Idle = unmount. */
+/* One-shot L→R soft gold/paper sheen over shop looks only. Idle = unmount.
+   DD-GLASS: reads as a see-through glass lens. A narrow refraction line plus a faint ink
+   trough (glass thickness) replace the wide white band, so the sweep stays clear and never milky. */
 .content-wave-layer {
   pointer-events: none;
   z-index: 8;
@@ -698,11 +738,13 @@ body {
   mix-blend-mode: soft-light;
   background-image: linear-gradient(
     108deg,
-    #ffffff0a,
-    #ffffff47,
-    var(--gold),
-    #ffffff38,
-    #ffffff0a
+    #ffffff00 0%,
+    #ffffff14 28%,
+    #ffffff47 43%,
+    #b089682e 50%,
+    #11111112 58%,
+    #ffffff12 72%,
+    #ffffff00 100%
   );
   position: absolute;
   inset: -4% -20%;
@@ -717,11 +759,13 @@ body {
   .content-wave-sheen {
     background-image: linear-gradient(
       108deg,
-      #ffffff0a,
-      #ffffff47,
-      color-mix(in srgb, var(--gold) 18%, transparent),
-      #ffffff38,
-      #ffffff0a
+      #ffffff00 0%,
+      #ffffff14 28%,
+      #ffffff47 43%,
+      color-mix(in srgb, var(--gold) 18%, transparent) 50%,
+      #11111112 58%,
+      #ffffff12 72%,
+      #ffffff00 100%
     );
   }
 }
@@ -1046,6 +1090,13 @@ summary::-webkit-details-marker {
     text-shadow: none;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
+  }
+
+  /* DD-GLASS: no see-through rail sliver when the reader asks for less transparency. */
+  .pdp-rail,
+  .ky-gallery-port {
+    mask-image: none !important;
+    -webkit-mask-image: none !important;
   }
 }
 
