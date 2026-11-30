@@ -1793,6 +1793,13 @@ if (!featured.includes('text-muted"}`} aria-hidden')) {
 if (!featured.includes("FEATURED_ALL_ARIA") || !featured.includes("categoryAriaLabel")) {
   fail("Featured tab aria must stay bilingual from recorded category names");
 }
+if (
+  !featured.includes("CATEGORY_TRENDING_HEADING") ||
+  !featured.includes("CATEGORY_ALL_CLOTHES_HEADING") ||
+  !featured.includes('href="/#featured-collection"')
+) {
+  fail("Category pages must name Trending and All clothes and link the exit to the full collection");
+}
 if (!featured.includes("text-balance") || !featured.includes("scroll-mt-")) {
   fail("Looks heading must balance wrap and clear sticky chrome");
 }

@@ -14,10 +14,17 @@ import { ShopEmpty } from "@/components/shop-empty";
 import { SizeFilterChips } from "@/components/size-filter";
 import { useShopSearch } from "@/components/shop-search";
 import type { AsiaSizeLetter } from "@/lib/asia-size";
-import { categoryAriaLabel, categoryFilterLabel, categorySectionId, TYPE_SLUGS } from "@/lib/categories";
+import { categoryBottomSections } from "@/lib/category-bottom";
+import { categoryAriaLabel, categoryFilterLabel, categoryHref, categorySectionId, TYPE_SLUGS } from "@/lib/categories";
 import { DEFAULT_SHOP_SORT, sortShopLooks, type ShopSortId } from "@/lib/fb-rank";
 import { scrollChromeChildIntoView } from "@/lib/gallery-snap";
-import { collectionEmptyCopy, FEATURED_ALL_ARIA, lookCountLabel } from "@/lib/look-count";
+import {
+  CATEGORY_ALL_CLOTHES_HEADING,
+  CATEGORY_TRENDING_HEADING,
+  collectionEmptyCopy,
+  FEATURED_ALL_ARIA,
+  lookCountLabel,
+} from "@/lib/look-count";
 import { filterLooksByQuery, LOOK_SEARCH_TAB_EMPTY, searchQuoteText, shopSearchNeedle } from "@/lib/look-search";
 import { easeOutFast, slideDirection } from "@/lib/motion";
 import { collectShopSizes, countLooksByType } from "@/lib/shop-sizes";
@@ -81,6 +88,14 @@ export function FeaturedBoard({
     }
     return next;
   }, [activeSize, searched, sort, types]);
+  const shownTypes = landingType ? [landingType] : types;
+  const bottom = useMemo(
+    () =>
+      landingType
+        ? categoryBottomSections(products, landingType, { sort, size: activeSize })
+        : null,
+    [activeSize, landingType, products, sort],
+  );
   const counts = useMemo(
     () => countLooksByType(searched, types, activeSize),
     [activeSize, searched, types],
@@ -110,7 +125,7 @@ export function FeaturedBoard({
       const railBottom = railRect?.bottom ?? chromeBottom;
       const railStuck = railTop <= chromeBottom + 2;
       const line = (railStuck ? railBottom : chromeBottom) + 20;
-      let next: Filter = "all";
+      let next: Filter = landingType ?? "all";
       for (const type of types) {
         const node = document.getElementById(categorySectionId(type));
         if (!node) {
@@ -139,7 +154,7 @@ export function FeaturedBoard({
         window.cancelAnimationFrame(frame);
       }
     };
-  }, [browsing, setActive, types]);
+  }, [browsing, landingType, setActive, types]);
 
   useEffect(() => {
     return () => setActive(null);
@@ -284,24 +299,46 @@ export function FeaturedBoard({
                 onKeyDown={(event) => moveChipFocus(event, section)}
                 className="flex min-w-max flex-nowrap items-center justify-start gap-x-3"
               >
-                <FilterTab
-                  id={tabId("all")}
-                  href="#featured-collection"
-                  active={section === "all"}
-                  count={counts.all ?? 0}
-                  position={1}
-                  setSize={order.length}
-                  onClick={() => wave.play()}
-                  reduced={Boolean(reduced)}
-                  ariaName={FEATURED_ALL_ARIA}
-                >
-                  All
-                </FilterTab>
+                {landingType ? (
+                  <FilterTab
+                    id={tabId("all")}
+                    href="/#featured-collection"
+                    active={section === "all"}
+                    count={counts.all ?? 0}
+                    position={1}
+                    setSize={order.length}
+                    onClick={() => wave.play()}
+                    reduced={Boolean(reduced)}
+                    ariaName={FEATURED_ALL_ARIA}
+                  >
+                    {FEATURED_ALL_ARIA}
+                  </FilterTab>
+                ) : (
+                  <FilterTab
+                    id={tabId("all")}
+                    href="#featured-collection"
+                    active={section === "all"}
+                    count={counts.all ?? 0}
+                    position={1}
+                    setSize={order.length}
+                    onClick={() => wave.play()}
+                    reduced={Boolean(reduced)}
+                    ariaName={FEATURED_ALL_ARIA}
+                  >
+                    All
+                  </FilterTab>
+                )}
                 {types.map((type, typeIndex) => (
                   <FilterTab
                     key={type}
                     id={tabId(type)}
-                    href={`#${categorySectionId(type)}`}
+                    href={
+                      landingType
+                        ? type === landingType
+                          ? "/#featured-collection"
+                          : categoryHref(type)
+                        : `#${categorySectionId(type)}`
+                    }
                     active={section === type}
                     count={counts[type] ?? 0}
                     position={typeIndex + 2}
@@ -309,6 +346,7 @@ export function FeaturedBoard({
                     onClick={() => wave.play()}
                     reduced={Boolean(reduced)}
                     ariaName={categoryAriaLabel(type)}
+                    clearable={landingType === type}
                   >
                     {categoryFilterLabel(type)}
                   </FilterTab>
@@ -358,7 +396,7 @@ export function FeaturedBoard({
         {browsing ? (
           <div id="featured-panel" data-shop-sort={sort} data-shop-size={activeSize ?? undefined} className="mt-4">
             <ContentWaveLooks>
-              {types.map((type, index) => {
+              {shownTypes.map((type, index) => {
                 const items = sections.get(type) ?? [];
                 const id = categorySectionId(type);
                 const label = categoryFilterLabel(type);
@@ -397,6 +435,50 @@ export function FeaturedBoard({
                   </section>
                 );
               })}
+              {landingType && bottom && bottom.trending.length > 0 ? (
+                <section
+                  id="looks-trending"
+                  aria-labelledby="looks-trending-title"
+                  data-testid="category-bottom-section"
+                  className="sc-cat-section mt-8"
+                >
+                  <h3
+                    id="looks-trending-title"
+                    tabIndex={-1}
+                    className="mb-2 font-display text-[1.45rem] font-medium leading-[1.08] tracking-[0.02em] text-balance text-ink outline-none"
+                    translate="no"
+                  >
+                    {CATEGORY_TRENDING_HEADING}
+                  </h3>
+                  <AnimatedProductGrid
+                    products={bottom.trending}
+                    motionKey={`trending-${activeSize ?? ""}`}
+                    eagerCount={0}
+                  />
+                </section>
+              ) : null}
+              {landingType && bottom && bottom.allClothes.length > 0 ? (
+                <section
+                  id="looks-all-clothes"
+                  aria-labelledby="looks-all-clothes-title"
+                  data-testid="category-bottom-section"
+                  className="sc-cat-section mt-8"
+                >
+                  <h3
+                    id="looks-all-clothes-title"
+                    tabIndex={-1}
+                    className="mb-2 font-display text-[1.45rem] font-medium leading-[1.08] tracking-[0.02em] text-balance text-ink outline-none"
+                    translate="no"
+                  >
+                    {CATEGORY_ALL_CLOTHES_HEADING}
+                  </h3>
+                  <AnimatedProductGrid
+                    products={bottom.allClothes}
+                    motionKey={`all-clothes-${sort}-${activeSize ?? ""}`}
+                    eagerCount={0}
+                  />
+                </section>
+              ) : null}
             </ContentWaveLooks>
           </div>
         ) : (
@@ -480,6 +562,16 @@ export function FeaturedBoard({
           </ContentWaveLooks>
         </div>
         )}
+        {landingType ? (
+          <a
+            href="/#featured-collection"
+            data-testid="category-back"
+            translate="no"
+            className="liquid-glass-chip mt-8 inline-flex min-h-11 max-w-[calc(100vw-6.25rem)] touch-manipulation select-none items-center whitespace-nowrap rounded-full border border-gold/45 px-3 text-[11px] font-medium tracking-[0.16em] text-ink"
+          >
+            ← Quay lại / Back
+          </a>
+        ) : null}
       </div>
     </section>
   );
@@ -496,6 +588,7 @@ function FilterTab({
   reduced,
   children,
   ariaName,
+  clearable = false,
 }: {
   id: string;
   href?: string;
@@ -507,6 +600,7 @@ function FilterTab({
   reduced: boolean;
   children: ReactNode;
   ariaName: string;
+  clearable?: boolean;
 }) {
   const className = `relative inline-flex min-h-11 min-w-11 shrink-0 touch-manipulation select-none items-end justify-center whitespace-nowrap px-2.5 pb-2 text-[11px] font-medium uppercase tracking-[0.16em] motion-safe:transition-colors motion-safe:duration-150 ${
     active ? "text-ink" : "text-muted hover-hover:hover:text-ink"
@@ -520,7 +614,10 @@ function FilterTab({
       <span className={`relative z-[1] ml-1.5 tabular-nums tracking-[0.08em] ${active ? "text-gold-ink" : "text-muted"}`} aria-hidden>
         {count}
       </span>
-      <span className="sr-only">{`, ${ariaName}, ${lookCountLabel(count)}`}</span>
+      {clearable ? (
+        <span aria-hidden className="relative z-[1] ml-1.5 text-gold-ink">×</span>
+      ) : null}
+      <span className="sr-only">{`, ${ariaName}, ${lookCountLabel(count)}${clearable ? ", Bỏ lọc · Clear filter" : ""}`}</span>
       {active ? (
         <motion.span
           layoutId={reduced ? undefined : "featured-tab"}
