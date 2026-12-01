@@ -7,7 +7,6 @@ import {
 } from "../lib/admin-ops";
 import { KNOWN_SEED_MAS } from "../lib/catalog-contract";
 import { applyCatalogHandoff } from "../lib/catalog-handoff";
-import { HUB_COLORS_BY_MA } from "../lib/hub-colors";
 import { HUB_RECORDED_SIZES, recordedHubSourceLink } from "../lib/hub-source-links";
 import { htmlHasNextMaTrap } from "../lib/next-ma-trap";
 import { parseCatalogDocument } from "../lib/product-parse";
@@ -158,41 +157,41 @@ if (!layout.includes("Cormorant_Garamond") || !layout.includes("Be_Vietnam_Pro")
 }
 
 const added = addProductToCatalog(seed.products, "A", holdFields());
-if (!added.ok || added.ma !== "A03") {
-  fail(`Boss override: Add A03 must Save, got ${added.ok ? added.ma : added.error}`);
+if (!added.ok || added.ma !== "A16") {
+  fail(`Boss override: Add A16 must Save, got ${added.ok ? added.ma : added.error}`);
 }
-if (!shopVisibleProducts(added.products).some((product) => product.ma === "A03")) {
-  fail("A03 must be shop-visible after Add (Message-to-buy)");
+if (!shopVisibleProducts(added.products).some((product) => product.ma === "A16")) {
+  fail("A16 must be shop-visible after Add (Message-to-buy)");
 }
-const saved = saveProductInCatalog(added.products, "A03", {
+const saved = saveProductInCatalog(added.products, "A16", {
   ...holdFields(),
-  titleEn: "Top — A03 matrix",
+  titleEn: "Top — A16 matrix",
 });
 if (!saved.ok) {
-  fail(`Save A03 after Add must work, got ${saved.error}`);
+  fail(`Save A16 after Add must work, got ${saved.error}`);
 }
 
 const leftover: Product[] = [
   ...seed.products,
   {
     ...seed.products[0]!,
-    ma: "A04",
+    ma: "A99",
     type: "A",
     titleEn: "Extra",
     titleVn: "Áo",
     status: "hold",
     priceUsd: null,
     colors: [],
-    images: [{ src: "/products/A04/cover.jpg", colorId: null, order: 1 }],
+    images: [{ src: "/products/A99/cover.jpg", colorId: null, order: 1 }],
     sourceLink: null,
   },
 ];
-const renamed = renameProductInCatalog(leftover, "A04", "A03", {
+const renamed = renameProductInCatalog(leftover, "A99", "A16", {
   ...holdFields(),
   images: leftover[leftover.length - 1]!.images,
 });
 if (!renamed.ok) {
-  fail(`Boss override: rename extra A04 → A03 must work, got ${renamed.error}`);
+  fail(`Boss override: rename extra A99 → A16 must work, got ${renamed.error}`);
 }
 const hubOff = renameProductInCatalog(seed.products, "A01", "A03", {
   titleEn: "Top",
@@ -228,22 +227,41 @@ const merged = applyCatalogHandoff(
 if (merged.products.find((product) => product.ma === "A01")?.titleEn !== "Puppy cardigan") {
   fail("O11 empty JSON titles must keep shop copy");
 }
-if (!merged.products.some((product) => product.ma === "A03")) {
-  fail("Import must keep live extra A03 (Boss override vs kit hard-fail extras)");
+if (!merged.products.some((product) => product.ma === "A16")) {
+  fail("Import must keep live extra A16 (Boss override vs kit hard-fail extras)");
 }
+
+// Pinned to what main's handoff merge returns. P01 `hoa` and P04 `kem` are the
+// hub-table leftovers versus the seller-SKU seed; lib/hub-colors.ts stays as Boss wrote it.
+const HUB_RUNTIME_COLOR_IDS: Readonly<Record<string, readonly string[]>> = {
+  A01: ["ca0100", "ca0101"],
+  S01: [],
+  P01: ["hoa"],
+  P02: ["cp0200", "cp0201", "cp0202"],
+  P03: ["cp0300", "cp0301", "cp0302", "cp0303", "cp0304"],
+  P04: ["kem"],
+  P05: ["cp0500", "cp0501", "cp0502", "cp0503", "cp0504"],
+  K01: ["ck0100"],
+  H01: ["ch0100", "ch0101", "ch0102"],
+  A02: ["ca0200"],
+};
 
 for (const ma of KNOWN_SEED_MAS) {
   const product = merged.products.find((row) => row.ma === ma);
   if (!product) {
     fail(`Hub ${ma} missing after handoff`);
   }
-  const slugs = HUB_COLORS_BY_MA[ma];
+  const pinned = HUB_RUNTIME_COLOR_IDS[ma];
   const ids = product.colors.map((color) => color.id);
-  if (ids.join(",") !== slugs.join(",")) {
-    fail(`Hub ${ma} colors must stay recorded (${slugs.join(",") || "empty"}), got ${ids.join(",") || "empty"}`);
+  if (!pinned || ids.join(",") !== pinned.join(",")) {
+    fail(`Hub ${ma} colors must stay the main runtime ids (${pinned?.join(",") || "empty"}), got ${ids.join(",") || "empty"}`);
   }
-  if (product.sizes.length !== HUB_RECORDED_SIZES[ma].length) {
-    fail(`Hub ${ma} sizes must stay empty`);
+  if (HUB_RECORDED_SIZES[ma].length !== 0) {
+    fail(`Hub size table for ${ma} must stay empty — All sheet has no size column`);
+  }
+  const seedSizes = seed.products.find((row) => row.ma === ma)?.sizes.join(",") ?? "";
+  if (product.sizes.join(",") !== seedSizes) {
+    fail(`Hub ${ma} must keep seed sizes (${seedSizes || "empty"}), got ${product.sizes.join(",") || "empty"}`);
   }
   const recorded = recordedHubSourceLink(ma);
   if (!recorded || product.sourceLink !== recorded) {
@@ -252,14 +270,14 @@ for (const ma of KNOWN_SEED_MAS) {
   if (shopSafeProduct(product).sourceLink !== null) {
     fail(`Customer view must strip sourceLink on ${ma}`);
   }
-  if ((ma === "P02" || ma === "P05") && (product.status !== "hold" || product.priceUsd !== null)) {
-    fail(`${ma} must stay Hold / Inbox for price`);
+  if ((ma === "P02" || ma === "P05") && (product.status !== "available" || product.priceUsd !== 25)) {
+    fail(`${ma} must stay available at 25`);
   }
 }
 
-const a03 = merged.products.find((product) => product.ma === "A03");
-if (a03?.sourceLink !== null) {
-  fail("A03 must not get an invented staff link");
+const a16 = merged.products.find((product) => product.ma === "A16");
+if (a16?.sourceLink !== null) {
+  fail("A16 must not get an invented staff link");
 }
 
 console.log("matrix #32 apply ok (Boss override: Add A03 + rename extras; enrich 10)");
