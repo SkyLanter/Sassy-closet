@@ -40,13 +40,11 @@ Never commit secrets. Copy `.env.example` to `.env.local` for Blob/KV, or set th
 
 ## Catalog
 
-Default shop order (home Looks and `/c/{slug}`) is **Popular**: Facebook views high → low, engagement as the tie-break. That ranking is the first paint / hard refresh / new session default — shoppers do not have to pick it. A small **Popular** chip (with **Mã** as the other option) sits on Looks; Popular stays selected until someone taps Mã, and a reload returns to Popular.
+Default shop order (home Looks and `/c/{slug}`) is **Popular**: `data/popular-order.json` via `sortShopLooks(…, "popular")` → `sortByPopular`. That ranking is the first paint / hard refresh / new session default — shoppers do not have to pick it. A small **Popular** chip (with **Mã** as the other option) sits on Looks; Popular stays selected until someone taps Mã, and a reload returns to Popular.
 
-Source: Facebook Professional Dashboard → Content Library for Page `61594312648057` (90-day). Authoritative table: `data/ma-default-sort.csv` (aggregated views DESC, engagement DESC). `data/fb-ma-rank.json` is that table stamped onto catalog mãs as `fbRank` / `fbViews` / `fbEngagement` / `fbPosts`. `data/ma-engagement-rank.csv` is the raw per-post export for reference only.
+Popular is `data/popular-order.json`, read by `sortShopLooks(…, "popular")` → `sortByPopular`. `data/fb-ma-rank.json` is only a separate Facebook views file. Popular does not use it.
 
-Mãs in the CSV keep those fields on parse (CSV wins over any stale stored values). Mãs not in the CSV (no FB post yet, e.g. P05 / A09 / A12) have no rank and sort **after** every ranked look, then by **mã** (letter order A→O, then number: A09 before A12 before P05). Do not invent a missing mã to fill a hole. Admin `/admin` stays hub-ten-first, then extras.
-
-`npm run catalog:fb-rank` rebuilds `data/fb-ma-rank.json` from the CSV. `npm run smoke:fb-rank` checks CSV ↔ JSON, hub Looks order, and that Popular is the default state.
+Mãs listed in `data/popular-order.json` come first, in that order. Mãs not in that file come **after** every listed look, in catalog order. Do not invent a missing mã to fill a hole. Admin `/admin` stays hub-ten-first, then extras.
 
 `npm run smoke:search` checks header search on every shop page: exact catalog mã → `/m/{ma}`, name queries filter Looks, unknown mãs are not invented.
 
@@ -62,7 +60,7 @@ Mãs in the CSV keep those fields on parse (CSV wins over any stale stored value
 - `fitCm` — stored `{ bustChestCm, waistCm, lengthCm }` or nulls. Never guessed from a letter
 - `fulfillment` — `dropship` (default) or `on_hand` (only after Boss received the piece)
 - `sourceLink` — Taobao URL (`e.tb.cn`) if Boss pasted one; otherwise `null`. Never invented
-- `fbRank` / `fbViews` / `fbEngagement` / `fbPosts` — optional. Present only when the mã is in `data/ma-default-sort.csv`. Overlay on parse; not shown on customer tiles.
+- `fbRank` / `fbViews` / `fbEngagement` / `fbPosts` — optional. `data/fb-ma-rank.json` is a separate Facebook views file that Popular does not use. Not shown on customer tiles.
 - `settings` — announcement lines + Messenger / Facebook Page URL
 
 Writes always emit that document. A legacy array (string `images`, missing `colors`) still parses.
