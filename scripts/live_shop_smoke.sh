@@ -11,6 +11,7 @@
 #      MIN_CATALOG (default 1), CHECK_TIMEOUT (default 20).
 # Exit 0 only when every check PASSes.
 # Held mãs must also 404 on /share/m/<mã> and /products/<mã>/cover.jpg.
+# S06's $25 lock is its own Product JSON-LD offer (sku S06, price 25.00), not any "$25" on the page.
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DRY=0; PRIV=0
@@ -36,7 +37,7 @@ if [ "$DRY" = 1 ]; then
   echo "DRY RUN (no network). shops=[$SHOPS] intake=$INTAKE"
   for s in $SHOPS; do
     echo "CHECK GET  $s/api/health -> 200 reading=blob, blob.readable=true, productCount>=$MIN"
-    echo "CHECK GET  $s/m/S06 -> 200 shows \$25"
+    echo "CHECK GET  $s/m/S06 -> 200 shows \$25 (own JSON-LD offer, sku S06, price 25.00)"
     for m in $HELD; do
       echo "CHECK GET  $s/m/$m -> 404 (held)"
       echo "CHECK GET  $s/share/m/$m -> 404 (held)"
@@ -59,7 +60,8 @@ for s in $SHOPS; do
   r=$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(d.get("reading"),(d.get("blob") or {}).get("readable") is True,int(d.get("productCount") or 0))' "$TMP/body" 2>/dev/null || echo "? False 0")
   read -r rd rb n <<<"$r"
   { [ "$c" = 200 ] && [ "$rd" = blob ] && [ "$rb" = True ] && [ "$n" -ge "$MIN" ]; } && res ok "$s health reading=blob, blob readable, catalog=$n" || res no "$s health" "http $c reading=$rd readable=$rb catalog=$n"
-  c=$(get "$s/m/S06"); { [ "$c" = 200 ] && grep -q '\$25' "$TMP/body"; } && res ok "$s /m/S06 shows \$25" || res no "$s /m/S06 \$25" "http $c - S06 MUST BE \$25, tell Boss"
+  c=$(get "$s/m/S06"); p=$(python3 "$HERE/pdp_own_offer.py" "$TMP/body" S06 2>/dev/null) || p="?"
+  { [ "$c" = 200 ] && [ "$p" = "25.00" ]; } && res ok "$s /m/S06 shows \$25" || res no "$s /m/S06 \$25" "http $c, S06 own offer $p - S06 MUST BE \$25, tell Boss"
   for m in $HELD; do
     c=$(get "$s/m/$m"); [ "$c" = 404 ] && res ok "$s /m/$m 404 (held)" || res no "$s /m/$m held" "http $c - HELD MÃ VISIBLE, tell Boss"
     c=$(get "$s/share/m/$m"); [ "$c" = 404 ] && res ok "$s /share/m/$m 404 (held)" || res no "$s /share/m/$m held" "http $c - HELD SHARE CARD VISIBLE, tell Boss"
