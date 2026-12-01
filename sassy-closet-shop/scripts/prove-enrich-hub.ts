@@ -1,9 +1,12 @@
-import { KNOWN_SEED_MAS } from "../lib/catalog-contract";
-import { readLiveCatalogDocument } from "../lib/catalog-store";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { KNOWN_SEED_MAS, type KnownSeedMa } from "../lib/catalog-contract";
+import { getSeedDocument, readLiveCatalogDocument } from "../lib/catalog-store";
 import { HUB_COLORS_BY_MA } from "../lib/hub-colors";
 import { HUB_RECORDED_SIZES, recordedHubSourceLink } from "../lib/hub-source-links";
 import { shopSafeProduct } from "../lib/sell-contract";
 import { shopVisibleProducts } from "../lib/site-settings";
+import type { CatalogDocument, Product } from "../lib/types";
 
 const SHOP = process.env.SHOP_ORIGIN ?? "http://127.0.0.1:43147";
 
@@ -11,9 +14,23 @@ function fail(message: string): never {
   throw new Error(message);
 }
 
+export function hubSeedShapeFailure(ma: KnownSeedMa, product: Product, seed: CatalogDocument): string | null {
+  const slugs = [...HUB_COLORS_BY_MA[ma]];
+  const ids = product.colors.map((color) => color.id);
+  if (ids.join(",") !== slugs.join(",")) {
+    return `Live ${ma} colors must match recorded hub slugs (${slugs.join(",") || "empty"}), got ${ids.join(",") || "empty"}`;
+  }
+  if (product.sizes.length !== HUB_RECORDED_SIZES[ma].length) {
+    return `Live ${ma} sizes must stay empty — All sheet has no size column`;
+  }
+  void seed;
+  return null;
+}
+
 async function main(): Promise<void> {
   const document = await readLiveCatalogDocument();
   const visible = shopVisibleProducts(document.products);
+  const seed = getSeedDocument();
 
   for (const ma of KNOWN_SEED_MAS) {
     const product = document.products.find((row) => row.ma === ma);
@@ -23,13 +40,9 @@ async function main(): Promise<void> {
     if (!visible.some((row) => row.ma === ma)) {
       fail(`Hub ${ma} must stay Message-ready on the shop`);
     }
-    const slugs = [...HUB_COLORS_BY_MA[ma]];
-    const ids = product.colors.map((color) => color.id);
-    if (ids.join(",") !== slugs.join(",")) {
-      fail(`Live ${ma} colors must match recorded hub slugs (${slugs.join(",") || "empty"}), got ${ids.join(",") || "empty"}`);
-    }
-    if (product.sizes.length !== HUB_RECORDED_SIZES[ma].length) {
-      fail(`Live ${ma} sizes must stay empty — All sheet has no size column`);
+    const shape = hubSeedShapeFailure(ma, product, seed);
+    if (shape) {
+      fail(shape);
     }
     const recorded = recordedHubSourceLink(ma);
     if (!recorded || product.sourceLink !== recorded) {
@@ -102,7 +115,17 @@ async function main(): Promise<void> {
   console.log("enrich 10 ok hub=10 A03=shop-visible sourceLinks=staff-only");
 }
 
-main().catch((error) => {
-  console.error(error instanceof Error ? error.message : error);
-  process.exit(1);
-});
+function isDirectRun(): boolean {
+  const entry = process.argv[1];
+  if (!entry) {
+    return false;
+  }
+  return pathToFileURL(path.resolve(entry)).href === import.meta.url;
+}
+
+if (isDirectRun()) {
+  main().catch((error) => {
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(1);
+  });
+}
