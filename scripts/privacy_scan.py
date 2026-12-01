@@ -108,6 +108,7 @@ def _redact(s: str) -> str:
 
 COST_COL = re.compile(r"[¥￥]|cny|rmb|landed|cost", re.I)
 NUM_CELL = re.compile(r"^\s*[¥￥$]?\s?" + NUM + r"\s*$")
+SEP_CELL = re.compile(r":?-{3,}:?")
 
 
 def _cells(line: str) -> list[str] | None:
@@ -115,6 +116,10 @@ def _cells(line: str) -> list[str] | None:
     if not (t.startswith("|") and t.endswith("|")):
         return None
     return [c.strip() for c in t[1:-1].split("|")]
+
+
+def _is_sep_row(c) -> bool:
+    return c is not None and all(SEP_CELL.fullmatch(x or "---") for x in c)
 
 
 def table_cost_cols(lines: list[str]):
@@ -125,22 +130,32 @@ def table_cost_cols(lines: list[str]):
         if c is None:
             cols = []
             continue
-        if all(re.fullmatch(r":?-{3,}:?", x or "---") for x in c):
+        if _is_sep_row(c):
             continue
-        if not cols and i + 1 < len(lines) and (_cells(lines[i + 1]) or [""])[0].startswith("---"):
+        nxt = _cells(lines[i + 1]) if i + 1 < len(lines) else None
+        if not cols and _is_sep_row(nxt) and any(nxt):
             cols = [k for k, x in enumerate(c) if COST_COL.search(x)]
             continue
         if cols:
             yield i, cols, c
 
 
+def _cost_table_hits(rel: str, lines: list[str], line_numbers, allow: list[dict]) -> list[Hit]:
+    if "cost_table" not in ACTIVE:
+        return []
+    hits = []
+    for i, cols, c in table_cost_cols(lines):
+        if any(k < len(c) and NUM_CELL.match(c[k]) for k in cols) and not allowed(rel, "cost_table", allow):
+            ln = i + 1 if line_numbers is None else line_numbers[i]
+            hits.append(Hit(rel, ln, "cost_table", _redact(lines[i])))
+    return hits
+
+
 def scan_text(rel: str, text: str, allow: list[dict], line_numbers=None) -> list[Hit]:
     hits = []
     lines = text.splitlines()
-    if line_numbers is None and "cost_table" in ACTIVE:
-        for i, cols, c in table_cost_cols(lines):
-            if any(k < len(c) and NUM_CELL.match(c[k]) for k in cols) and not allowed(rel, "cost_table", allow):
-                hits.append(Hit(rel, i + 1, "cost_table", _redact(lines[i])))
+    if line_numbers is None:
+        hits += _cost_table_hits(rel, lines, None, allow)
     for i, line in enumerate(lines, 1):
         ln = line_numbers[i - 1] if line_numbers else i
         for rule, rx in ACTIVE.items():
@@ -241,6 +256,10 @@ def scan_diff_text(diff: str, allow: list[dict], outer: str | None = None) -> li
     # line "++ x" also reads "+++ x" and is content.
     git_style, in_header, prev = False, True, ""
     seen_archive: set[str] = set()  # header, `rename to` and +++ can name the same path
+    # cost_table needs the header, separator, and body together. Keep one file's added
+    # lines until a real header, hunk, context, deleted line, or "\ No newline".
+    run_lines: list[str] = []
+    run_lns: list[int] = []
 
     def arc(p: str) -> list[Hit]:
         if p in seen_archive:
@@ -248,15 +267,24 @@ def scan_diff_text(diff: str, allow: list[dict], outer: str | None = None) -> li
         seen_archive.add(p)
         return archive_hit(p)
 
+    def flush() -> None:
+        if run_lines and cur:
+            hits.extend(_cost_table_hits(cur, run_lines, run_lns, allow))
+        run_lines.clear()
+        run_lns.clear()
+
     for line in diff.splitlines():
         if line.startswith("diff --git "):
             git_style, in_header = True, True
+        header_plus = line.startswith("+++ ") and (in_header or (prev.startswith("--- ") and not git_style))
+        if not line.startswith("+") or header_plus:
+            flush()
         b = _diff_git_b_path(line)
         if b is not None:
             hits += arc(b)
         elif line.startswith("rename to "):
             hits += arc(line[len("rename to "):])
-        elif line.startswith("+++ ") and (in_header or (prev.startswith("--- ") and not git_style)):
+        elif header_plus:
             cur = line[4:]
             cur = cur[2:] if cur.startswith("b/") else (None if cur == "/dev/null" else cur)
             if cur:
@@ -270,8 +298,11 @@ def scan_diff_text(diff: str, allow: list[dict], outer: str | None = None) -> li
                 pass
             else:
                 hits += scan_text(cur, line[1:], allow, [ln])
+                run_lines.append(line[1:])
+                run_lns.append(ln)
             ln += 1
         prev = line
+    flush()
     return hits
 
 
