@@ -180,7 +180,7 @@ Catalog edits are on the intake app at `/admin/shop` with no password. See `sass
 
 `npm run prove:add-a03` writes A03 to the live catalog (local file here, Blob on Vercel). `npm run prove:add-a03-blob` proves the same Add on an in-memory `{SITE_ID}/catalog.v1.json` port: hub ten stay Message to buy, A03 is shop-visible, no invented Q01 / staff link.
 
-`npm run prove:enrich` checks the hub ten (recorded colors, empty sizes, staff links, P02/P05 Hold) and that A03 is shop-visible.
+`npm run prove:enrich` checks the hub ten (handoff-seed color ids and sizes, staff links, P02/P05 Hold) and that A03 is shop-visible.
 
 Craft notes (learn → apply): [docs/ai-clothing-shop/](./docs/ai-clothing-shop/).
 
