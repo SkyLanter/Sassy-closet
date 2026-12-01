@@ -2,7 +2,6 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { KNOWN_SEED_MAS, type KnownSeedMa } from "../lib/catalog-contract";
 import { getSeedDocument, readLiveCatalogDocument } from "../lib/catalog-store";
-import { HUB_COLORS_BY_MA } from "../lib/hub-colors";
 import { HUB_RECORDED_SIZES, recordedHubSourceLink } from "../lib/hub-source-links";
 import { shopSafeProduct } from "../lib/sell-contract";
 import { shopVisibleProducts } from "../lib/site-settings";
@@ -15,15 +14,19 @@ function fail(message: string): never {
 }
 
 export function hubSeedShapeFailure(ma: KnownSeedMa, product: Product, seed: CatalogDocument): string | null {
-  const slugs = [...HUB_COLORS_BY_MA[ma]];
-  const ids = product.colors.map((color) => color.id);
-  if (ids.join(",") !== slugs.join(",")) {
-    return `Live ${ma} colors must match recorded hub slugs (${slugs.join(",") || "empty"}), got ${ids.join(",") || "empty"}`;
+  const seedRow = seed.products.find((row) => row.ma === ma);
+  const seedIds = seedRow?.colors.map((color) => color.id).join(",") ?? "";
+  const ids = product.colors.map((color) => color.id).join(",");
+  if (ids !== seedIds) {
+    return `Hub ${ma} colors must stay the seed ids (${seedIds || "empty"}), got ${ids || "empty"}`;
   }
-  if (product.sizes.length !== HUB_RECORDED_SIZES[ma].length) {
-    return `Live ${ma} sizes must stay empty — All sheet has no size column`;
+  if (HUB_RECORDED_SIZES[ma].length !== 0) {
+    return `Hub size table for ${ma} must stay empty — All sheet has no size column`;
   }
-  void seed;
+  const seedSizes = seedRow?.sizes.join(",") ?? "";
+  if (product.sizes.join(",") !== seedSizes) {
+    return `Hub ${ma} must keep seed sizes (${seedSizes || "empty"}), got ${product.sizes.join(",") || "empty"}`;
+  }
   return null;
 }
 
