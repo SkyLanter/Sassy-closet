@@ -23,6 +23,11 @@ test("a US note on another value keeps the Asia letter", () => {
   assert.deepEqual(parseAsiaSizes(["M（US 6）"]), ["M"]);
 });
 
+test("a bare US marker followed by another size letter keeps the Asia letter", () => {
+  assert.deepEqual(parseAsiaSizes(["L US M"]), ["L"]);
+  assert.deepEqual(parseAsiaSizes(["L 美码M"]), ["L"]);
+});
+
 test("a Taobao Asia label is still read", () => {
   assert.deepEqual(parseAsiaSizes(["S 建议80-90斤", "M女", "36"]), ["S", "M", "36"]);
 });

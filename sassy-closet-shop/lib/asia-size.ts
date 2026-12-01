@@ -79,8 +79,9 @@ export function parseAsiaSizes(raw: unknown): ShopSize[] {
 
 /**
  * The letter parseAsiaSizes would read is itself a US size.
- * US markers: "US", "美码", "美国码". A marker that annotates a digit
- * ("US 2-4", "US 6") is a note on that value, so the Asia letter stays.
+ * US markers: "US", "美码", "美国码". A marker that annotates what follows
+ * ("US 6", "L US M") is a note on that value, so the preceding Asia letter stays.
+ * A bare marker ("M US", "US M") means the letter itself is the US size.
  */
 function asiaLetterIsUsSize(upper: string): boolean {
   const text = upper.replace(/（/g, "(").replace(/）/g, ")");
@@ -110,7 +111,7 @@ function usLabelParenthetical(after: string): boolean {
   return /^\s*\(\s*(?:US|美国码|美码)\s*\)/.test(after);
 }
 
-/** "M US" / "M美码". "M US 6" keeps M: the marker annotates the digit. */
+/** "M US" / "M美码" drop the letter. "M US 6" and "L US M" keep it: the marker annotates what follows. */
 function bareUsMarkerFollowsLetter(after: string): boolean {
   const marker = /^\s*(US\b|美国码|美码)/.exec(after);
   if (!marker) {
@@ -118,6 +119,10 @@ function bareUsMarkerFollowsLetter(after: string): boolean {
   }
   const rest = after.slice(marker[0].length);
   if (/^\s*\d/.test(rest) || /^\s*\([^)]*\d/.test(rest)) {
+    return false;
+  }
+  // "L US M" / "L 美码M": the next token is its own size, so the Asia letter stays.
+  if (/^\s*(2XS|XXS|XS|XXL|2XL|3XL|S|M|L|XL)\b/.test(rest)) {
     return false;
   }
   return true;
