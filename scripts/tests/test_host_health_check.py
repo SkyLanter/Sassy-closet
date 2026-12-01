@@ -9,8 +9,38 @@ import pytest
 
 import daily_shop_check as dsc
 import host_health_check as hh
+import pdp_own_offer
 
-S06_PAGE = "<h1>S06</h1><span>$25</span>"
+
+def ld(price, sku="S06"):
+    """One Product JSON-LD offer. The visible page text is added by the caller."""
+    return (
+        '<script type="application/ld+json">'
+        '{"@type":"Product","sku":"' + sku + '","offers":{"@type":"Offer",'
+        '"priceCurrency":"USD","price":"' + price + '"}}</script>'
+    )
+
+
+S06_PAGE = ld("25.00") + "<h1>S06</h1><span>$25</span>"
+
+
+# body, lock should pass. Nine rows are red on the bare `$25` regex: it
+# passes a neighbour `$25` or `$25.99`, and it fails a page whose only
+# 25.00 is the sku-S06 offer. `$250` was already rejected.
+GRID = [
+    pytest.param(ld("25.00") + "<h1>S06</h1><span>$25</span>", True, id="own_25"),
+    pytest.param("<h1>S06</h1><span>$25</span>", False, id="text_25_only"),
+    pytest.param("<span>$25.99</span>", False, id="text_25_99"),
+    pytest.param("<span>$250</span>", False, id="text_250"),
+    pytest.param(ld("30.00") + "<span>$25</span>", False, id="own_30_text_sibling_25_no_ld"),
+    pytest.param(ld("25.00", "A05") + "<span>$25</span>", False, id="sibling_ld_25_own_missing"),
+    pytest.param(ld("30.00") + ld("25.00", "A05") + "<span>$25</span>", False, id="own_30_sibling_25"),
+    pytest.param(ld("25.00") + ld("30.00") + "<span>$25</span>", False, id="own_disagree"),
+    pytest.param(ld("25") + "<span>$25</span>", False, id="own_25_unpadded"),
+    pytest.param(ld("25.00"), True, id="own_25_no_text"),
+    pytest.param(ld("25.00") + ld("30.00", "A05") + "<span>$30</span>", True, id="own_25_sibling_30"),
+    pytest.param(ld("250.00") + "<span>$250</span>", False, id="own_250"),
+]
 
 
 @pytest.fixture(autouse=True)
@@ -151,9 +181,57 @@ def test_vercel_home_500_is_fail(monkeypatch):
     assert hh.run()["overall"] == "FAIL"
 
 
-@pytest.mark.parametrize("body,ok", [("$25", True), ("$ 25.00", True), ("$250", False), ("$2", False), ("$125", False)])
-def test_shows_price(body, ok):
-    assert hh.shows_price(body, 25) is ok
+def _both_s06(body):
+    return {f"https://{host}/m/S06": (200, body, "") for host in hh.VERCEL_HOSTS}
+
+
+@pytest.mark.parametrize("body,passes", GRID)
+def test_s06_lock_reads_own_offer(monkeypatch, body, passes):
+    """The lock is S06's own offer 25.00 at HTTP 200, checked on both hosts."""
+    fake(monkeypatch, pages=_both_s06(body))
+    report = hh.run()
+    assert (report["overall"] == "PASS") is passes
+    assert [row["s06_pdp"]["shows_25"] for row in report["hosts"]] == [passes, passes]
+    if not passes:
+        assert report["fail"] and all("S06" in item for item in report["fail"])
+
+
+def test_shows_price_is_gone():
+    assert not hasattr(hh, "shows_price")
+    text = open(hh.__file__, encoding="utf-8").read()
+    assert "shows_price" not in text
+    assert not any(line == "import re" for line in text.splitlines())
+
+
+def test_s06_check_reuses_pdp_own_offer(monkeypatch):
+    assert getattr(hh, "own_offer_price", None) is pdp_own_offer.own_offer_price
+    seen = []
+    real = pdp_own_offer.own_offer_price
+
+    def spy(html, ma):
+        seen.append(ma)
+        return real(html, ma)
+
+    monkeypatch.setattr(hh, "own_offer_price", spy)
+    fake(monkeypatch)
+    report = hh.run()
+    assert report["overall"] == "PASS"
+    assert seen == ["S06", "S06"]
+
+
+def test_s06_fail_does_not_echo_body(monkeypatch):
+    sentinel = "NEIGHBOUR-TOKEN"
+    body = ld("30.00") + "<p>$25</p><div>" + sentinel + "</div>"
+    fake(monkeypatch, pages=_both_s06(body))
+    report = hh.run()
+    dumped = json.dumps(report)
+    rendered = hh.markdown(report)
+    assert report["overall"] == "FAIL"
+    assert report["fail"] == [
+        f"{host}: S06 PDP -> 200, ${hh.S06_LOCK} shown=False" for host in hh.VERCEL_HOSTS
+    ]
+    assert sentinel not in dumped and sentinel not in rendered
+    assert body not in dumped and body not in rendered
 
 
 def test_check_tls_reports_error_text(monkeypatch):

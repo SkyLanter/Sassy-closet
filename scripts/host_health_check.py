@@ -7,7 +7,7 @@ For each of the two vercel.app sell hosts it reports:
   status   HTTP status of GET /
   held     every held mã PDP (scripts/held_mas.py) returns 404; --held-ma X checks only X
   The held mã's share card and cover photo must also 404.
-  s06      the S06 PDP (/m/S06) returns 200 and shows $25
+  s06      the S06 PDP (/m/S06) returns 200 and its own JSON-LD offer (sku S06) is 25.00
 
 Severity: any host problem is FAIL. (There is no custom domain: sassycloset.shop
 was never registered, NXDOMAIN.) GET/HEAD-free of side effects:
@@ -20,7 +20,6 @@ from __future__ import annotations
 import argparse
 import http.client
 import json
-import re
 import socket
 import ssl
 import sys
@@ -28,10 +27,12 @@ import urllib.error
 import urllib.request
 
 import held_mas as held_source
+from pdp_own_offer import own_offer_price
 
 VERCEL_HOSTS = ("sassycloset.vercel.app", "sassy-closet-shop.vercel.app")
 HELD_MA = "S19"
 S06_LOCK = 25
+S06_OFFER = f"{S06_LOCK:.2f}"
 PDP = "/m/{ma}"
 TIMEOUT = 15
 EXIT = {"PASS": 0, "WARN": 1, "FAIL": 2}
@@ -65,10 +66,6 @@ def fetch(url: str, timeout: float = TIMEOUT) -> tuple[int | None, str, str]:
         return e.code, "", ""
     except (OSError, ssl.SSLError, http.client.HTTPException) as e:
         return None, "", f"{type(e).__name__}: {getattr(e, 'reason', e)}"
-
-
-def shows_price(body: str, usd: int) -> bool:
-    return re.search(rf"\$\s?{usd}(?:\.00)?(?![0-9])", body) is not None
 
 
 def default_held_mas() -> list[str]:
@@ -121,7 +118,7 @@ def check_host(host: str, held: list[str] | tuple[str, ...] = (HELD_MA,)) -> dic
             got = st if st is not None else err
             r["problems"].append(f"Q02 PDP -> {got} (want 404 absent or 200 listed)")
     st, body, err = fetch(base + PDP.format(ma="S06"))
-    ok = st == 200 and shows_price(body, S06_LOCK)
+    ok = st == 200 and own_offer_price(body, "S06") == S06_OFFER
     r["s06_pdp"] = {"status": st if st is not None else err, "shows_25": ok}
     if not ok:
         r["problems"].append(f"S06 PDP -> {r['s06_pdp']['status']}, ${S06_LOCK} shown={ok}")
