@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { categoryFromHash, categorySectionId, TYPE_SLUGS } from "../lib/categories";
+import { looksFilterScrollBehavior, looksFilterScrollTarget } from "../lib/looks-filter-scroll";
 import type { MaLetter } from "../lib/ma";
 
 test("categoryFromHash maps a looks section hash and ignores the All anchor", () => {
@@ -41,8 +42,11 @@ test("home Looks browsing filters on the existing tabs without a second All or a
   assert.equal(source.includes('flushSync(() => chooseBrowse(type, true))'), false);
   assert.match(
     source,
-    /event\.preventDefault\(\);\s*const y = window\.scrollY;\s*const hash = `#\$\{categorySectionId\(type\)\}`;\s*flushSync\(\(\) => chooseBrowse\(type\)\);/,
+    /event\.preventDefault\(\);\s*const hash = `#\$\{categorySectionId\(type\)\}`;\s*flushSync\(\(\) => chooseBrowse\(type\)\);/,
   );
+  assert.equal(source.includes("const y = window.scrollY"), false);
+  assert.equal(source.includes("window.scrollTo(0, y)"), false);
+  assert.match(source, /looksFilterScrollTarget\(/);
   assert.match(source, /window\.history\.pushState\(null, "", hash\)/);
   assert.match(source, /hash === "" \|\| hash === "#featured-collection"/);
   assert.match(source, /if \(browseTypeRef\.current === "all"\) \{\s*return;\s*\}/);
@@ -79,4 +83,37 @@ test("home Looks browsing filters on the existing tabs without a second All or a
   assert.match(categories, /export function categoryFromHash\(hash: string\): MaLetter \| null/);
   assert.equal(categories.includes("featured-board"), false);
   assert.equal(/\bfetch\b/.test(categories), false);
+});
+
+test("deep All scroll then a short category targets the rail, not the old offset", () => {
+  const oldOffset = 11079;
+  const clamped = 926;
+  const headerBottom = 133;
+  const railTop = -423.8;
+  const target = looksFilterScrollTarget({
+    scrollY: clamped,
+    railTop,
+    headerBottom,
+    viewportHeight: 844,
+    firstCardTop: -326.8,
+    firstCardBottom: 134.9,
+  });
+  const line = headerBottom + 8;
+  assert.equal(target, clamped + (railTop - line));
+  assert.notEqual(target, oldOffset);
+  assert.notEqual(target, clamped);
+  assert.ok(target != null && target < clamped);
+  assert.equal(
+    looksFilterScrollTarget({
+      scrollY: 268,
+      railTop: 234,
+      headerBottom,
+      viewportHeight: 844,
+      firstCardTop: 360,
+      firstCardBottom: 820,
+    }),
+    null,
+  );
+  assert.equal(looksFilterScrollBehavior(true), "instant");
+  assert.equal(looksFilterScrollBehavior(false), "instant");
 });

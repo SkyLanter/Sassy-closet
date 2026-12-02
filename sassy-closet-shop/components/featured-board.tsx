@@ -20,6 +20,7 @@ import { categoryBottomSections } from "@/lib/category-bottom";
 import { categoryAriaLabel, categoryFilterLabel, categoryFromHash, categoryHref, categorySectionId, TYPE_SLUGS } from "@/lib/categories";
 import { DEFAULT_SHOP_SORT, sortShopLooks, type ShopSortId } from "@/lib/fb-rank";
 import { scrollChromeChildIntoView } from "@/lib/gallery-snap";
+import { looksFilterScrollBehavior, looksFilterScrollTarget } from "@/lib/looks-filter-scroll";
 import {
   CATEGORY_ALL_CLOTHES_HEADING,
   CATEGORY_TRENDING_HEADING,
@@ -146,6 +147,29 @@ export function FeaturedBoard({
     }
     window.scrollBy(0, railTop - line);
   }, []);
+
+  const placeFilteredLooks = useCallback(() => {
+    const rail = tabRailRef.current;
+    if (!rail) {
+      return;
+    }
+    const chrome = document.querySelector("[data-testid='shop-chrome']");
+    const headerBottom = chrome?.getBoundingClientRect().bottom ?? 0;
+    const card = document.querySelector<HTMLElement>("[data-testid='category-section'] [data-testid='look-card']");
+    const cardBox = card?.getBoundingClientRect();
+    const target = looksFilterScrollTarget({
+      scrollY: window.scrollY,
+      railTop: rail.getBoundingClientRect().top,
+      headerBottom,
+      viewportHeight: window.innerHeight,
+      firstCardTop: cardBox ? cardBox.top : null,
+      firstCardBottom: cardBox ? cardBox.bottom : null,
+    });
+    if (target == null || Math.abs(window.scrollY - target) < 1) {
+      return;
+    }
+    window.scrollTo({ top: target, behavior: looksFilterScrollBehavior(Boolean(reduced)) });
+  }, [reduced]);
 
   useEffect(() => {
     if (!browsing) {
@@ -463,7 +487,6 @@ export function FeaturedBoard({
                         ? () => wave.play()
                         : (event) => {
                             event.preventDefault();
-                            const y = window.scrollY;
                             const hash = `#${categorySectionId(type)}`;
                             flushSync(() => chooseBrowse(type));
                             if (window.location.hash !== hash) {
@@ -473,28 +496,29 @@ export function FeaturedBoard({
                             if (tab instanceof HTMLElement) {
                               tab.focus({ preventScroll: true });
                             }
-                            let ignore = false;
-                            let stop = 0;
+                            placeFilteredLooks();
+                            let follow = 0;
+                            const frame = window.requestAnimationFrame(() => {
+                              placeFilteredLooks();
+                              follow = window.requestAnimationFrame(() => {
+                                placeFilteredLooks();
+                              });
+                            });
+                            const onScroll = () => {
+                              placeFilteredLooks();
+                            };
+                            window.addEventListener("scroll", onScroll, { passive: true });
+                            const stop = window.setTimeout(() => {
+                              window.removeEventListener("scroll", onScroll);
+                              window.cancelAnimationFrame(frame);
+                              window.cancelAnimationFrame(follow);
+                            }, 250);
                             const finish = () => {
-                              window.removeEventListener("scroll", settle);
                               window.removeEventListener("pointerdown", finish, true);
                               window.clearTimeout(stop);
+                              window.removeEventListener("scroll", onScroll);
                             };
-                            const settle = () => {
-                              if (ignore) {
-                                return;
-                              }
-                              ignore = true;
-                              if (Math.abs(window.scrollY - y) > 1) {
-                                window.scrollTo(0, y);
-                              }
-                              revealLooksRail();
-                              ignore = false;
-                            };
-                            settle();
-                            window.addEventListener("scroll", settle, { passive: true });
                             window.addEventListener("pointerdown", finish, true);
-                            stop = window.setTimeout(finish, 150);
                           }
                     }
                     reduced={Boolean(reduced)}
