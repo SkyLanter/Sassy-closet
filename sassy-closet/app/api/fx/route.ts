@@ -11,18 +11,33 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  let usdCny = NaN;
   try {
-    const body = (await request.json()) as { usd_cny?: number };
-    usdCny = Number(body.usd_cny);
-  } catch {
-    usdCny = NaN;
+    let usdCny = NaN;
+    try {
+      const body = (await request.json()) as { usd_cny?: number };
+      usdCny = Number(body.usd_cny);
+    } catch {
+      usdCny = NaN;
+    }
+    if (!Number.isFinite(usdCny) || usdCny <= 0) {
+      return NextResponse.json(
+        { error: "Tỷ giá phải là số dương, vd 6.71" },
+        { status: 400 },
+      );
+    }
+    return NextResponse.json(await setFx(usdCny));
+  } catch (error) {
+    return saveErrorResponse(error);
   }
-  if (!Number.isFinite(usdCny) || usdCny <= 0) {
+}
+
+function saveErrorResponse(error: unknown): NextResponse {
+  const status = (error as { status?: number }).status;
+  if (status != null) {
     return NextResponse.json(
-      { error: "Tỷ giá phải là số dương, vd 6.71" },
-      { status: 400 },
+      { error: error instanceof Error ? error.message : "Chưa lưu được, thử lại nha." },
+      { status },
     );
   }
-  return NextResponse.json(await setFx(usdCny));
+  return storeUnavailableResponse(error);
 }
