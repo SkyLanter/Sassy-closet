@@ -1,9 +1,11 @@
 "use client";
 
 import type { KeyboardEvent, ReactNode } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import { AnimatedProductGrid } from "@/components/animated-product-grid";
+import { CategoryLandingScroll } from "@/components/category-landing-scroll";
 import { useCategorySpy } from "@/components/category-spy";
 import { ContentWaveLooks, useContentWave } from "@/components/content-wave";
 import { LooksSortChips } from "@/components/looks-sort";
@@ -15,7 +17,7 @@ import { SizeFilterChips } from "@/components/size-filter";
 import { useShopSearch } from "@/components/shop-search";
 import type { AsiaSizeLetter } from "@/lib/asia-size";
 import { categoryBottomSections } from "@/lib/category-bottom";
-import { categoryAriaLabel, categoryFilterLabel, categoryHref, categorySectionId, TYPE_SLUGS } from "@/lib/categories";
+import { categoryAriaLabel, categoryFilterLabel, categoryFromHash, categoryHref, categorySectionId, TYPE_SLUGS } from "@/lib/categories";
 import { DEFAULT_SHOP_SORT, sortShopLooks, type ShopSortId } from "@/lib/fb-rank";
 import { scrollChromeChildIntoView } from "@/lib/gallery-snap";
 import {
@@ -50,10 +52,13 @@ export function FeaturedBoard({
 }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [section, setSection] = useState<Filter>(landingType ?? "all");
+  const [browseType, setBrowseType] = useState<Filter>("all");
+  const [hashLanding, setHashLanding] = useState(false);
   const [size, setSize] = useState<AsiaSizeLetter | null>(null);
   const [sort, setSort] = useState<ShopSortId>(DEFAULT_SHOP_SORT);
   const [direction, setDir] = useState(1);
   const tabRailRef = useRef<HTMLDivElement>(null);
+  const browseTypeRef = useRef<Filter>("all");
   const reduced = useReducedMotion();
   const wave = useContentWave();
   const { setActive } = useCategorySpy();
@@ -88,7 +93,9 @@ export function FeaturedBoard({
     }
     return next;
   }, [activeSize, searched, sort, types]);
-  const shownTypes = landingType ? [landingType] : types;
+  const routeTypes = landingType ? [landingType] : types;
+  const shownTypes =
+    landingType || browseType === "all" ? routeTypes : routeTypes.filter((type) => type === browseType);
   const bottom = useMemo(
     () =>
       landingType
@@ -102,16 +109,34 @@ export function FeaturedBoard({
   );
   const browseCount = useMemo(() => {
     let total = 0;
-    for (const type of types) {
+    for (const type of shownTypes) {
       total += sections.get(type)?.length ?? 0;
     }
     return total;
-  }, [sections, types]);
+  }, [sections, shownTypes]);
   const countLabel = lookCountLabel(browsing ? browseCount : visible.length);
+
+  const chooseBrowse = useCallback(
+    (next: Filter, fromHash = false) => {
+      const changed = browseTypeRef.current !== next;
+      browseTypeRef.current = next;
+      setBrowseType(next);
+      setSection(next);
+      setHashLanding(fromHash && next !== "all");
+      if (changed) {
+        wave.play();
+      }
+    },
+    [wave],
+  );
 
   useEffect(() => {
     if (!browsing) {
       setActive(null);
+      return;
+    }
+    if (!landingType) {
+      setActive(browseType === "all" ? null : browseType);
       return;
     }
     let frame = 0;
@@ -154,11 +179,31 @@ export function FeaturedBoard({
         window.cancelAnimationFrame(frame);
       }
     };
-  }, [browsing, landingType, setActive, types]);
+  }, [browseType, browsing, landingType, setActive, types]);
 
   useEffect(() => {
     return () => setActive(null);
   }, [setActive]);
+
+  useLayoutEffect(() => {
+    if (!browsing || landingType) {
+      return;
+    }
+    const applyHash = () => {
+      const hash = window.location.hash;
+      if (hash === "" || hash === "#featured-collection") {
+        chooseBrowse("all");
+        return;
+      }
+      const type = categoryFromHash(hash);
+      if (type) {
+        chooseBrowse(type, true);
+      }
+    };
+    applyHash();
+    window.addEventListener("hashchange", applyHash);
+    return () => window.removeEventListener("hashchange", applyHash);
+  }, [browsing, chooseBrowse, landingType]);
 
   useEffect(() => {
     if (!browsing) {
@@ -321,7 +366,9 @@ export function FeaturedBoard({
                     count={counts.all ?? 0}
                     position={1}
                     setSize={order.length}
-                    onClick={() => wave.play()}
+                    onClick={() => {
+                      flushSync(() => chooseBrowse("all"));
+                    }}
                     reduced={Boolean(reduced)}
                     ariaName={FEATURED_ALL_ARIA}
                   >
@@ -343,7 +390,13 @@ export function FeaturedBoard({
                     count={counts[type] ?? 0}
                     position={typeIndex + 2}
                     setSize={order.length}
-                    onClick={() => wave.play()}
+                    onClick={
+                      landingType
+                        ? () => wave.play()
+                        : () => {
+                            flushSync(() => chooseBrowse(type, true));
+                          }
+                    }
                     reduced={Boolean(reduced)}
                     ariaName={categoryAriaLabel(type)}
                     clearable={landingType === type}
@@ -395,6 +448,9 @@ export function FeaturedBoard({
         <SearchResultsBar query={needle} />
         {browsing ? (
           <div id="featured-panel" data-shop-sort={sort} data-shop-size={activeSize ?? undefined} className="mt-4">
+            {hashLanding && browseType !== "all" ? (
+              <CategoryLandingScroll key={browseType} sectionId={categorySectionId(browseType)} />
+            ) : null}
             <ContentWaveLooks>
               {shownTypes.map((type, index) => {
                 const items = sections.get(type) ?? [];
