@@ -899,7 +899,7 @@ if (!loading.includes("liquid-glass-rim") || !loading.includes("bg-gold/45")) {
   fail("Loading tiles must preview look-card glass rim and gold hairline");
 }
 const home = read("app/(shop)/(browse)/page.tsx");
-const heroAt = home.indexOf("<HeroShowcase");
+const heroAt = home.indexOf("<HeroEditorial");
 const waveAt = home.indexOf("<ContentWaveHost");
 if (heroAt < 0 || waveAt < 0 || heroAt > waveAt) {
   fail("Shop content must sit below the hero");
@@ -1110,92 +1110,112 @@ if (!desc.includes('translate="no"')) {
 if (!options.includes('data-testid="viewing-color" lang="vi"')) {
   fail("Viewing-color live region must stay marked Vietnamese");
 }
-{
-  const heroB = read("components/hero-b-showcase.tsx");
-  const heroBCss = read("app/globals.css");
-  if (!home.includes("committedQuery ? null : <HeroShowcase products={products} />")) {
-    fail("Home hero B must hide under a committed search");
-  }
-  if (!heroBCss.includes("aspect-ratio: 4 / 5") || !/\.hero-b-slides,\s*\.hero-b-slide \{\s*position: absolute;/.test(heroBCss)) {
-    fail("Hero B frame must reserve 4:5 in CSS and stack slides absolutely");
-  }
-  if (!/\.hero-b-slide \{\s*opacity: 0;\s*transition: opacity 300ms/.test(heroBCss)) {
-    fail("Hero B cross-fade must stay a 300ms opacity transition");
-  }
-  if (!/@media \(prefers-reduced-motion: reduce\) \{[^}]*\.hero-b-slide,/.test(heroBCss)) {
-    fail("Hero B must drop its fade under reduced motion");
-  }
-  if (!heroB.includes('preload={slide === 0}') || !heroB.includes('fetchPriority={slide === 0 ? "high" : "low"}') || !heroB.includes("sizes={FRAME_SIZES}")) {
-    fail("Hero B first frame must preload at high priority with sizes");
-  }
-  if (!heroB.includes("aria-pressed={userPaused}") || !heroB.includes("aria-live={heroBLiveMode(rotating)}")) {
-    fail("Hero B must expose a pressed pause toggle and an off/polite live region");
-  }
-  if (heroB.includes("/editorial/") || heroB.includes("priceUsd") || heroB.includes("titleEn")) {
-    fail("Hero B must not show editorial art, prices, or product names");
-  }
-}
 const hero = read("components/hero-mesh.tsx");
-if (!hero.includes('href="/m/D02"') || !hero.includes('aria-label="Sassy Closet · Đầm trắng WITHMIN · White WITHMIN dress"') || hero.includes("tracking-[0.32em]")) {
-  fail("Hero must be one named D02 link with no loud wordmark");
+const heroCollage = read("components/hero-collage.tsx");
+const heroCovers = read("components/hero-covers.ts");
+const heroPage = read("app/(shop)/(browse)/page.tsx");
+if (
+  !hero.includes("Xinh mỗi ngày.") ||
+  !hero.includes("Pretty, every day.") ||
+  hero.includes("Sassy Closet · Bay Area") ||
+  hero.includes("Ren mềm") ||
+  hero.includes("Soft lace") ||
+  hero.includes("tracking-[0.32em]")
+) {
+  fail("Hero copy must be the short bilingual headline only");
 }
-if (hero.split("select-none").length - 1 < 2) {
-  fail("Hero panels must not select on tap");
+if (!hero.includes("Xem tủ đồ") || !hero.includes("Shop the closet") || !hero.includes('href="#home-looks"') || !hero.includes('id="home-looks"')) {
+  fail("Hero CTA must jump to the looks anchor");
 }
-if (hero.split("draggable={false}").length - 1 < 2 || hero.includes("liquid-glass-caption")) {
-  fail("Hero panels must not drag; no glass caption over the photo");
-}
-if (hero.split('sizes="(max-width: 768px) 50vw, 640px"').length - 1 < 2) {
-  fail("Hero panels must declare half-viewport phone sizes, 640px desktop");
-}
-{
-  const coverSize = jpegSize(readFileSync(path.join(process.cwd(), "public/products/D02/cover.jpg")));
-  const backSize = jpegSize(readFileSync(path.join(process.cwd(), "public/products/D02/photo-2.jpg")));
-  if (
-    !hero.includes("width={900}") ||
-    !hero.includes("height={1200}") ||
-    !coverSize ||
-    coverSize.width !== 900 ||
-    coverSize.height !== 1200 ||
-    !backSize ||
-    backSize.width !== 900 ||
-    backSize.height !== 1200
-  ) {
-    fail("Hero panels must declare each D02 JPEG's intrinsic 900×1200");
-  }
+if (!heroPage.includes("<HeroEditorial products={products} />") || !heroPage.includes("committedQuery ? null : <HeroEditorial products={products} />")) {
+  fail("Home must pass the loaded catalog into the hero and hide it while searching");
 }
 if (
-  !hero.includes('src="/products/D02/cover.jpg"') ||
-  !hero.includes('src="/products/D02/photo-2.jpg"') ||
+  hero.includes("/products/A13/") ||
+  heroCollage.includes("/products/A13/") ||
+  heroCovers.includes("/products/A13/") ||
   hero.includes("/editorial/") ||
-  !existsSync(path.join(process.cwd(), "public/products/D02/cover.jpg")) ||
-  !existsSync(path.join(process.cwd(), "public/products/D02/photo-2.jpg"))
+  heroCollage.includes("/editorial/") ||
+  heroCovers.includes("http")
 ) {
-  fail("Hero must show the D02 front and back panels together");
+  fail("Hero must not use A13, editorial art, or remote photos");
 }
-if (!hero.includes("grid-cols-2")) {
-  fail("Hero must be two equal columns so front and back both show");
+if (!heroCollage.includes('data-hero-tile') || !heroCollage.includes("data-hero-ma") || !heroCollage.includes("data-hero-rotating")) {
+  fail("Hero tiles must expose the cover that is showing");
 }
-if (!hero.includes('alt=""')) {
-  fail("Hero photo must stay decorative under the Sassy Closet kicker");
+if (!heroCollage.includes("HERO_ROTATE_MS = 5000") || !heroCollage.includes("prefers-reduced-motion: reduce") || !heroCollage.includes("visibilitychange") || !heroCollage.includes("clearTimeout")) {
+  fail("Hero rotation must be 5s, stop for reduced motion and hidden tabs, and clear its timer");
 }
-if (!hero.includes("mx-auto grid max-w-7xl grid-cols-2") || !hero.includes("aspect-[3/4] h-auto w-full")) {
-  fail("Hero must be two 3/4 panels in the max-w-7xl grid");
+if (!heroCollage.includes("Pause photos") || !heroCollage.includes("aria-pressed") || heroCollage.includes("aria-live") || heroCollage.includes("framer-motion")) {
+  fail("Hero pause control must be quiet and free of framer-motion");
 }
-if (!hero.includes("grid-cols-2 gap-px bg-ink/10")) {
-  fail("Hero front and back must meet on a 1px ink hairline");
+if ((heroCollage.match(/select-none/g) ?? []).length < 1 || (heroCollage.match(/draggable=\{false\}/g) ?? []).length < 1 || heroCollage.includes("liquid-glass-caption")) {
+  fail("Hero photos must not drag or select; no glass caption");
 }
-if (!hero.includes("object-cover object-center") || hero.includes("object-top") || hero.includes("object-[center_35%]")) {
-  fail("D02 hero panels must cover-crop from centre");
+if (!heroCollage.includes("(max-width: 1023px) 56vw, 400px") || !heroCollage.includes("(max-width: 1023px) 38vw, 300px")) {
+  fail("Hero tiles must declare collage sizes");
 }
-if (!hero.includes("hero-editorial relative isolate overflow-hidden bg-blush")) {
-  fail("Hero section must sit on blush");
+for (const ma of ["D01", "A07", "A03"]) {
+  const file = path.join(process.cwd(), "public", "products", ma, "cover.jpg");
+  const size = jpegSize(readFileSync(file));
+  if (!existsSync(file) || !size || size.height <= size.width) {
+    fail("Hero starter covers must be portrait catalog JPEGs");
+  }
 }
-if (!hero.includes('fetchPriority="high"') || (hero.match(/\spriority\s/g) ?? []).length !== 1) {
-  fail("Hero front panel must load first");
+if (!heroCollage.includes('alt=""')) {
+  fail("Hero photos stay decorative under the bilingual link names");
 }
-if (!hero.includes("motion-safe:transition-opacity motion-safe:duration-150 group-hover:opacity-[0.97]")) {
-  fail("Hero hover must stay a quiet 150ms opacity dip");
+if (!heroCollage.includes("grid-cols-[1.35fr_1fr]") || !heroCollage.includes("row-span-2") || !heroCollage.includes("h-[300px]") || !heroCollage.includes("lg:h-[540px]")) {
+  fail("Hero collage must be one tall tile beside two stacked tiles");
+}
+if (!heroCollage.includes("object-cover object-center") || heroCollage.includes("object-top") || heroCollage.includes("object-[center_35%]")) {
+  fail("Hero tiles must cover-crop from centre");
+}
+if (!hero.includes("hero-editorial relative isolate overflow-hidden bg-paper")) {
+  fail("Hero section must sit on paper");
+}
+if (!heroCollage.includes("priority={index === 0}") || !heroCollage.includes('fetchPriority={index === 0 ? "high" : "auto"}')) {
+  fail("Hero front panel must load first and stay the only priority image");
+}
+const heroPriority = `${hero}\n${heroCollage}`.replaceAll("fetchPriority", "");
+if ((heroPriority.match(/\bpriority\b/g) ?? []).length !== 1) {
+  fail("Hero front panel must load first and stay the only priority image");
+}
+if (
+  !heroCollage.includes("motion-safe:transition-transform motion-safe:duration-500 motion-safe:ease-[var(--sc-ease)] motion-safe:pointer-fine:group-hover:scale-[1.03]") ||
+  /(?<!pointer-fine:)group-hover:scale/.test(heroCollage)
+) {
+  fail("Hero hover must stay a motion-safe zoom for fine pointers only");
+}
+if (!hero.includes("motion-safe:transition-opacity motion-safe:duration-150 motion-safe:ease-[var(--sc-ease)]")) {
+  fail("Hero CTA fade must stay motion-safe");
+}
+if (!heroCollage.includes("transition-opacity duration-[600ms] ease-[var(--sc-ease)]")) {
+  fail("Hero cover crossfade must be a 600ms --sc-ease opacity fade");
+}
+if (
+  !hero.includes("focus-visible:ring-2 focus-visible:ring-[color:var(--gold-deep)]") ||
+  (heroCollage.match(/focus-visible:ring-2 focus-visible:ring-\[color:var\(--gold-deep\)\]/g) ?? []).length < 2
+) {
+  fail("Hero CTA, tiles, and pause button must show a gold focus-visible ring");
+}
+if (!/h-8 w-8[^"]*before:-inset-1\.5/.test(heroCollage) || !hero.includes("h-11")) {
+  fail("Hero pause chip and CTA must keep a 44px hit area");
+}
+if (!heroCollage.includes("bg-paper/95") || !heroCollage.includes("ring-1 ring-inset ring-ink/10")) {
+  fail("Hero mã pill and pause chip must stay legible on busy photos");
+}
+if (/\b(?:animate-|parallax|backdrop-blur)/.test(`${hero}\n${heroCollage}`)) {
+  fail("Hero must not add looping animation, parallax, or glass");
+}
+if (!heroCollage.includes("data-hero-ma-label") || !heroCollage.includes("{current.ma}") || !heroCovers.includes("`Xem ${tile.ma} · ")) {
+  fail("Hero tiles must label the shown mã and name it first");
+}
+if (/\$(?!\{)/.test(`${hero}\n${heroCollage}`) || `${hero}\n${heroCollage}`.includes("priceUsd") || `${hero}\n${heroCollage}`.includes("Giá")) {
+  fail("Hero must not show prices");
+}
+if (heroCollage.includes("onMouseEnter") || !heroCollage.includes('pointerType === "mouse"')) {
+  fail("Hero hover pause must be mouse-only so touch Play resumes");
 }
 if (cta.includes("-bottom-0.5")) {
   fail("Message gold hairline must sit inside the CTA, not clipped below it");

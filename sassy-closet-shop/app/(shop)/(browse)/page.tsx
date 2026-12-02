@@ -1,6 +1,6 @@
 import { ContentWaveHost } from "@/components/content-wave";
 import { FeaturedBoard } from "@/components/featured-board";
-import { HeroShowcase } from "@/components/hero-b";
+import { HeroEditorial } from "@/components/hero-mesh";
 import { firstSearchQueryParam } from "@/lib/look-search";
 import { getCatalogTypes, getProducts, getSiteSettings } from "@/lib/products";
 import { organizationJsonLd } from "@/lib/seo";
@@ -26,7 +26,7 @@ export default async function HomePage({
         dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd(settings.facebookPageUrl)) }}
       />
       <h1 className="sr-only">{SITE.tagline === SITE.name ? SITE.name : `${SITE.name}. ${SITE.tagline}`}</h1>
-      {committedQuery ? null : <HeroShowcase products={products} />}
+      {committedQuery ? null : <HeroEditorial products={products} />}
       <ContentWaveHost className="shop-content-layer bg-paper">
         <FeaturedBoard products={products} types={types} committedQuery={committedQuery} />
       </ContentWaveHost>
