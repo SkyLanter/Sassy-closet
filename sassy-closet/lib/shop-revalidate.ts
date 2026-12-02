@@ -45,6 +45,7 @@ export async function callShopRevalidate(
       },
       body: "{}",
       cache: "no-store",
+      redirect: "manual",
     });
   } catch {
     return { ok: false, error: "Shop revalidate could not be reached." };

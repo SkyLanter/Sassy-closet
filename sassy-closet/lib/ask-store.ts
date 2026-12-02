@@ -121,6 +121,7 @@ export async function notifyWebhook(record: AskRecord): Promise<boolean> {
       question: record.question,
       catalog: intakeCatalog(),
     }),
+    redirect: "manual",
   });
   return response.ok;
 }

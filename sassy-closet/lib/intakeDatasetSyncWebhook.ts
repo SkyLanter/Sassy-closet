@@ -113,6 +113,7 @@ export async function notifyIntakeDatasetSyncWebhook(
         "X-Automation-Key": key,
       },
       body: JSON.stringify(payload),
+      redirect: "manual",
       signal: AbortSignal.timeout(INTAKE_DATASET_SYNC_TIMEOUT_MS),
     });
     if (!response.ok) {
