@@ -69,7 +69,12 @@ record pytest 1 "$([ "$RC" = 0 ] && echo PASS || echo FAIL)" "$RC" "$SECS" "${LI
 GUARDS="test_safety_gate_coverage.py test_no_digit_literal_stdout_asserts.py test_held_never_list_parity.py test_ma_normalization_parity.py"
 for g in $GUARDS; do
   [ -f "scripts/tests/$g" ] || { record "guard:$g" 0 SKIP 0 0 "not present" ""; continue; }
-  if grep -qE "$g::.* (FAILED|ERROR)|FAILED scripts/tests/$g" "$LOG/pytest.log"; then st=FAIL; else st=$([ "$RC" = 124 ] && echo SKIP || echo PASS); fi
+  # PASS only when pytest itself passed. A failed run (any non-timeout rc) must
+  # not print PASS just because this file's name is absent from the log.
+  if grep -qE "$g::.* (FAILED|ERROR)|FAILED scripts/tests/$g" "$LOG/pytest.log"; then st=FAIL
+  elif [ "$RC" = 124 ]; then st=SKIP
+  elif [ "$RC" != 0 ]; then st=FAIL
+  else st=PASS; fi
   record "guard:$g" 0 "$st" 0 0 "in pytest run" ""
 done
 
