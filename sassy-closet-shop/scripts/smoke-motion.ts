@@ -1111,62 +1111,84 @@ if (!options.includes('data-testid="viewing-color" lang="vi"')) {
   fail("Viewing-color live region must stay marked Vietnamese");
 }
 const hero = read("components/hero-mesh.tsx");
+const heroCollage = read("components/hero-collage.tsx");
+const heroCovers = read("components/hero-covers.ts");
+const heroPage = read("app/(shop)/(browse)/page.tsx");
 if (
-  !hero.includes("Sassy Closet · Bay Area") ||
   !hero.includes("Xinh mỗi ngày.") ||
   !hero.includes("Pretty, every day.") ||
+  hero.includes("Sassy Closet · Bay Area") ||
+  hero.includes("Ren mềm") ||
+  hero.includes("Soft lace") ||
   hero.includes("tracking-[0.32em]")
 ) {
-  fail("Hero brand lines must be the bilingual Bay Area lockup, with no loud wordmark");
+  fail("Hero copy must be the short bilingual headline only");
 }
 if (!hero.includes("Xem tủ đồ") || !hero.includes("Shop the closet") || !hero.includes('href="#home-looks"') || !hero.includes('id="home-looks"')) {
   fail("Hero CTA must jump to the looks anchor");
 }
-if (hero.includes("D02") || hero.includes("A16") || hero.includes("/editorial/")) {
-  fail("Hero must not use D02, A16, or editorial art");
+if (!heroPage.includes("<HeroEditorial products={products} />") || !heroPage.includes("committedQuery ? null : <HeroEditorial products={products} />")) {
+  fail("Home must pass the loaded catalog into the hero and hide it while searching");
 }
-const heroSrcs = hero.match(/\/products\/[A-Z]\d{2}\/[\w-]+\.jpg/g) ?? [];
 if (
-  new Set(heroSrcs).size !== 3 ||
-  !heroSrcs.includes("/products/D01/cover.jpg") ||
-  !heroSrcs.includes("/products/A13/cover.jpg") ||
-  !heroSrcs.includes("/products/A03/cover.jpg")
+  hero.includes("/products/A13/") ||
+  heroCollage.includes("/products/A13/") ||
+  heroCovers.includes("/products/A13/") ||
+  hero.includes("/editorial/") ||
+  heroCollage.includes("/editorial/") ||
+  heroCovers.includes("http")
 ) {
-  fail("Hero collage must be the D01, A13, and A03 covers");
+  fail("Hero must not use A13, editorial art, or remote photos");
 }
-if ((hero.match(/select-none/g) ?? []).length < 1 || (hero.match(/draggable=\{false\}/g) ?? []).length < 1 || hero.includes("liquid-glass-caption")) {
+if (!heroCollage.includes('data-hero-tile') || !heroCollage.includes("data-hero-ma") || !heroCollage.includes("data-hero-rotating")) {
+  fail("Hero tiles must expose the cover that is showing");
+}
+if (!heroCollage.includes("HERO_ROTATE_MS = 5000") || !heroCollage.includes("prefers-reduced-motion: reduce") || !heroCollage.includes("visibilitychange") || !heroCollage.includes("clearTimeout")) {
+  fail("Hero rotation must be 5s, stop for reduced motion and hidden tabs, and clear its timer");
+}
+if (!heroCollage.includes("Pause photos") || !heroCollage.includes("aria-pressed") || heroCollage.includes("aria-live") || heroCollage.includes("framer-motion")) {
+  fail("Hero pause control must be quiet and free of framer-motion");
+}
+if ((heroCollage.match(/select-none/g) ?? []).length < 1 || (heroCollage.match(/draggable=\{false\}/g) ?? []).length < 1 || heroCollage.includes("liquid-glass-caption")) {
   fail("Hero photos must not drag or select; no glass caption");
 }
-if (!hero.includes("(max-width: 1023px) 56vw, 400px") || !hero.includes("(max-width: 1023px) 38vw, 300px")) {
+if (!heroCollage.includes("(max-width: 1023px) 56vw, 400px") || !heroCollage.includes("(max-width: 1023px) 38vw, 300px")) {
   fail("Hero tiles must declare collage sizes");
 }
-for (const ma of ["D01", "A13", "A03"]) {
+for (const ma of ["D01", "A07", "A03"]) {
   const file = path.join(process.cwd(), "public", "products", ma, "cover.jpg");
   const size = jpegSize(readFileSync(file));
   if (!existsSync(file) || !size || size.height <= size.width) {
-    fail("Hero covers must be portrait catalog JPEGs");
+    fail("Hero starter covers must be portrait catalog JPEGs");
   }
 }
-if (!hero.includes('alt=""')) {
+if (!heroCollage.includes('alt=""')) {
   fail("Hero photos stay decorative under the bilingual link names");
 }
-if (!hero.includes("grid-cols-[1.35fr_1fr]") || !hero.includes("row-span-2") || !hero.includes("h-[300px]") || !hero.includes("lg:h-[540px]")) {
+if (!heroCollage.includes("grid-cols-[1.35fr_1fr]") || !heroCollage.includes("row-span-2") || !heroCollage.includes("h-[300px]") || !heroCollage.includes("lg:h-[540px]")) {
   fail("Hero collage must be one tall tile beside two stacked tiles");
 }
-if (!hero.includes("object-cover object-center") || hero.includes("object-top") || hero.includes("object-[center_35%]")) {
+if (!heroCollage.includes("object-cover object-center") || heroCollage.includes("object-top") || heroCollage.includes("object-[center_35%]")) {
   fail("Hero tiles must cover-crop from centre");
 }
 if (!hero.includes("hero-editorial relative isolate overflow-hidden bg-paper")) {
   fail("Hero section must sit on paper");
 }
-if (!hero.includes('fetchPriority: "high"') || (hero.match(/\bpriority\b/g) ?? []).length !== 1) {
-  fail("Hero front panel must load first");
+if (!heroCollage.includes("priority={index === 0}") || !heroCollage.includes('fetchPriority={index === 0 ? "high" : "auto"}')) {
+  fail("Hero front panel must load first and stay the only priority image");
 }
-if (!hero.includes("motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-[1.03]")) {
+const heroPriority = `${hero}\n${heroCollage}`.replaceAll("fetchPriority", "");
+if ((heroPriority.match(/\bpriority\b/g) ?? []).length !== 1) {
+  fail("Hero front panel must load first and stay the only priority image");
+}
+if (!heroCollage.includes("motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-[1.03]")) {
   fail("Hero hover must stay a motion-safe zoom");
 }
 if (!hero.includes("motion-safe:transition-opacity motion-safe:duration-150")) {
   fail("Hero CTA fade must stay motion-safe");
+}
+if (!heroCollage.includes("transition-opacity duration-700 ease-out")) {
+  fail("Hero cover crossfade must be a 700ms opacity ease");
 }
 if (cta.includes("-bottom-0.5")) {
   fail("Message gold hairline must sit inside the CTA, not clipped below it");
