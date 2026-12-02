@@ -236,7 +236,7 @@ def _header_map(headers: object) -> dict[str, str]:
 
 def parse_home_prices(html: str) -> dict[str, Decimal | None]:
     found: dict[str, Decimal | None] = {}
-    for match in _HOME_PRICE_RE.finditer(html):
+    for match in _HOME_PRICE_RE.finditer(html.replace('\\"', '"')):
         ma = match.group("ma").upper()
         raw = match.group("price")
         price = None if raw == "null" else parse_usd(raw)
