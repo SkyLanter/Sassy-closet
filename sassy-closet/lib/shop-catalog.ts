@@ -1,3 +1,4 @@
+import { isHeldIncompleteMa } from "@/lib/held-incomplete";
 import { normalizeMa as canonicalMa } from "@/lib/mint";
 import { callShopRevalidate, readShopRevalidateConfig } from "@/lib/shop-revalidate";
 
@@ -96,12 +97,27 @@ function readPrice(value: unknown, ma: string): number | null | string {
   return cents / 100;
 }
 
+/** Shop-tools save must leave S06 available at $25. Other mãs are not listed here. */
+const S06_MA = "S06";
+const S06_AVAILABLE_USD = 25;
+
 function pairingError(status: ShopCatalogStatus, priceUsd: number | null, ma: string): string | null {
   switch (status) {
     case "hold":
       return priceUsd === null ? null : `Hold ${ma} cannot have a USD price.`;
-    case "available":
-      return priceUsd === null ? `Available ${ma} needs a USD price.` : null;
+    case "available": {
+      if (priceUsd === null) {
+        return `Available ${ma} needs a USD price.`;
+      }
+      if (Number.isFinite(priceUsd) && priceUsd > 0) {
+        return null;
+      }
+      // $0 is not a sellable price. S06 still answers through the existing $25 lock.
+      if (ma === S06_MA) {
+        return null;
+      }
+      return `Available ${ma} needs a USD price above $0.`;
+    }
     case "sold":
       return null;
     default: {
@@ -110,10 +126,6 @@ function pairingError(status: ShopCatalogStatus, priceUsd: number | null, ma: st
     }
   }
 }
-
-/** Shop-tools save must leave S06 available at $25. Other mãs are not listed here. */
-const S06_MA = "S06";
-const S06_AVAILABLE_USD = 25;
 
 function lockedS06Error(ma: string, status: ShopCatalogStatus, priceUsd: number | null): string | null {
   if (ma !== S06_MA) {
@@ -302,6 +314,9 @@ export function applyShopCatalogPatch(
   const locked = lockedS06Error(ma, status, priceUsd);
   if (locked) {
     return { ok: false, error: locked };
+  }
+  if (status === "available" && isHeldIncompleteMa(ma)) {
+    return { ok: false, error: `Held ${ma} cannot be available.` };
   }
   product.status = status;
   product.priceUsd = priceUsd;
