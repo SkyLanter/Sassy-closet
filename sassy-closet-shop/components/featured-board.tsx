@@ -1,6 +1,6 @@
 "use client";
 
-import type { KeyboardEvent, ReactNode } from "react";
+import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
@@ -130,6 +130,23 @@ export function FeaturedBoard({
     [wave],
   );
 
+  const revealLooksRail = useCallback(() => {
+    const rail = tabRailRef.current;
+    if (!rail) {
+      return;
+    }
+    const chrome = document.querySelector("[data-testid='shop-chrome']");
+    const chromeBottom = chrome?.getBoundingClientRect().bottom ?? 0;
+    const section = document.querySelector<HTMLElement>("[data-testid='category-section']");
+    const margin = section ? Number.parseFloat(getComputedStyle(section).scrollMarginTop) || 0 : 0;
+    const line = (chromeBottom > 0 ? chromeBottom : margin) + 8;
+    const railTop = rail.getBoundingClientRect().top;
+    if (railTop >= line - 1) {
+      return;
+    }
+    window.scrollBy(0, railTop - line);
+  }, []);
+
   useEffect(() => {
     if (!browsing) {
       setActive(null);
@@ -192,18 +209,66 @@ export function FeaturedBoard({
     const applyHash = () => {
       const hash = window.location.hash;
       if (hash === "" || hash === "#featured-collection") {
+        if (browseTypeRef.current === "all") {
+          return;
+        }
         chooseBrowse("all");
         return;
       }
       const type = categoryFromHash(hash);
-      if (type) {
-        chooseBrowse(type, true);
+      if (!type || browseTypeRef.current === type) {
+        return;
       }
+      chooseBrowse(type, true);
     };
     applyHash();
     window.addEventListener("hashchange", applyHash);
     return () => window.removeEventListener("hashchange", applyHash);
   }, [browsing, chooseBrowse, landingType]);
+
+  useLayoutEffect(() => {
+    if (!hashLanding || browseType === "all" || landingType) {
+      return;
+    }
+    const section = document.getElementById(categorySectionId(browseType));
+    const rail = tabRailRef.current;
+    const chrome = document.querySelector("[data-testid='shop-chrome']");
+    if (section && rail && chrome) {
+      const chromeBottom = chrome.getBoundingClientRect().bottom;
+      const railToSection = section.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+      if (chromeBottom > 0 && railToSection > 0) {
+        section.style.scrollMarginTop = `${Math.ceil(chromeBottom + railToSection)}px`;
+      }
+    }
+    let follow = 0;
+    let debounce = 0;
+    const frame = window.requestAnimationFrame(() => {
+      revealLooksRail();
+      follow = window.requestAnimationFrame(() => {
+        revealLooksRail();
+      });
+    });
+    const onScroll = () => {
+      window.clearTimeout(debounce);
+      debounce = window.setTimeout(() => {
+        revealLooksRail();
+      }, 40);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    const stop = window.setTimeout(() => {
+      window.removeEventListener("scroll", onScroll);
+      revealLooksRail();
+    }, 360);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      if (follow) {
+        window.cancelAnimationFrame(follow);
+      }
+      window.clearTimeout(debounce);
+      window.clearTimeout(stop);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, [browseType, hashLanding, landingType, revealLooksRail]);
 
   useEffect(() => {
     if (!browsing) {
@@ -368,6 +433,9 @@ export function FeaturedBoard({
                     setSize={order.length}
                     onClick={() => {
                       flushSync(() => chooseBrowse("all"));
+                      window.requestAnimationFrame(() => {
+                        revealLooksRail();
+                      });
                     }}
                     reduced={Boolean(reduced)}
                     ariaName={FEATURED_ALL_ARIA}
@@ -393,8 +461,40 @@ export function FeaturedBoard({
                     onClick={
                       landingType
                         ? () => wave.play()
-                        : () => {
-                            flushSync(() => chooseBrowse(type, true));
+                        : (event) => {
+                            event.preventDefault();
+                            const y = window.scrollY;
+                            const hash = `#${categorySectionId(type)}`;
+                            flushSync(() => chooseBrowse(type));
+                            if (window.location.hash !== hash) {
+                              window.history.pushState(null, "", hash);
+                            }
+                            const tab = document.getElementById(tabId(type));
+                            if (tab instanceof HTMLElement) {
+                              tab.focus({ preventScroll: true });
+                            }
+                            let ignore = false;
+                            let stop = 0;
+                            const finish = () => {
+                              window.removeEventListener("scroll", settle);
+                              window.removeEventListener("pointerdown", finish, true);
+                              window.clearTimeout(stop);
+                            };
+                            const settle = () => {
+                              if (ignore) {
+                                return;
+                              }
+                              ignore = true;
+                              if (Math.abs(window.scrollY - y) > 1) {
+                                window.scrollTo(0, y);
+                              }
+                              revealLooksRail();
+                              ignore = false;
+                            };
+                            settle();
+                            window.addEventListener("scroll", settle, { passive: true });
+                            window.addEventListener("pointerdown", finish, true);
+                            stop = window.setTimeout(finish, 150);
                           }
                     }
                     reduced={Boolean(reduced)}
@@ -652,7 +752,7 @@ function FilterTab({
   count: number;
   position: number;
   setSize: number;
-  onClick: () => void;
+  onClick: (event: MouseEvent<HTMLAnchorElement> | MouseEvent<HTMLButtonElement>) => void;
   reduced: boolean;
   children: ReactNode;
   ariaName: string;

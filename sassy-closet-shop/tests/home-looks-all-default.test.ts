@@ -37,8 +37,16 @@ test("home Looks browsing filters on the existing tabs without a second All or a
   assert.match(source, /for \(const type of shownTypes\)/);
   assert.match(source, /setActive\(browseType === "all" \? null : browseType\)/);
   assert.match(source, /flushSync\(\(\) => chooseBrowse\("all"\)\)/);
-  assert.match(source, /flushSync\(\(\) => chooseBrowse\(type, true\)\)/);
+  assert.match(source, /flushSync\(\(\) => chooseBrowse\(type\)\)/);
+  assert.equal(source.includes('flushSync(() => chooseBrowse(type, true))'), false);
+  assert.match(
+    source,
+    /event\.preventDefault\(\);\s*const y = window\.scrollY;\s*const hash = `#\$\{categorySectionId\(type\)\}`;\s*flushSync\(\(\) => chooseBrowse\(type\)\);/,
+  );
+  assert.match(source, /window\.history\.pushState\(null, "", hash\)/);
   assert.match(source, /hash === "" \|\| hash === "#featured-collection"/);
+  assert.match(source, /if \(browseTypeRef\.current === "all"\) \{\s*return;\s*\}/);
+  assert.match(source, /if \(!type \|\| browseTypeRef\.current === type\) \{\s*return;\s*\}/);
   assert.match(source, /chooseBrowse\(type, true\)/);
   assert.match(source, /hashLanding && browseType !== "all"/);
   assert.match(source, /<CategoryLandingScroll key=\{browseType\} sectionId=\{categorySectionId\(browseType\)\} \/>/);
