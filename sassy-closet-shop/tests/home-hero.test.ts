@@ -90,6 +90,50 @@ test("a missing D01 and A07 walks the tile 2 chain and fills tile 1 from apparel
   assert.equal(starters[0].ma, first?.ma);
 });
 
+test("non-positive, non-finite, and held prices never enter the pool or a /m/ link", () => {
+  const good = {
+    ma: "A90",
+    titleVn: "Áo thử",
+    titleEn: "Trial top",
+    priceUsd: 28,
+    status: "available" as const,
+    images: [{ src: "/products/A90/cover.jpg" }],
+  };
+  const fillers = ["A91", "A92"].map((ma) => ({
+    ...good,
+    ma,
+    images: [{ src: `/products/${ma}/cover.jpg` }],
+  }));
+  const rejectedPrices = [0, -5, Number.NaN, Number.POSITIVE_INFINITY, null] as const;
+  const rejected = rejectedPrices.map((priceUsd, index) => {
+    const ma = `A8${index}`;
+    return {
+      ...good,
+      ma,
+      priceUsd,
+      images: [{ src: `/products/${ma}/cover.jpg` }],
+    };
+  });
+  const heldMa = [...heldIncomplete()][0];
+  assert.ok(heldMa);
+  const held = {
+    ...good,
+    ma: heldMa,
+    images: [{ src: `/products/${heldMa}/cover.jpg` }],
+  };
+  const { starters, pool } = buildHeroCovers([good, ...fillers, ...rejected, held]);
+  assert.ok(starters);
+  const linked = new Set([...(starters ?? []), ...pool].map((tile) => heroTileHref(tile)));
+  const pooled = new Set(pool.map((tile) => tile.ma));
+  assert.equal(pooled.has(good.ma), true);
+  assert.equal(linked.has(`/m/${good.ma}`), true);
+  for (const look of [...rejected, held]) {
+    assert.equal(pooled.has(look.ma), false, look.ma);
+    assert.equal(linked.has(`/m/${look.ma}`), false, look.ma);
+    assert.equal(starters.some((tile) => tile.ma === look.ma), false, look.ma);
+  }
+});
+
 test("stickers and tumblers alone do not build a collage", () => {
   const onlyExtras = ["P01", "P02", "O01", "O02"].map((ma) => ({
     ma,

@@ -42,10 +42,14 @@ function coverSrc(ma: string): string {
 }
 
 function isAvailable(product: HeroCoverSource): boolean {
+  const { priceUsd } = product;
+  if (typeof priceUsd !== "number" || !(Number.isFinite(priceUsd) && priceUsd > 0)) {
+    return false;
+  }
   if (product.status !== undefined) {
     switch (product.status) {
       case "available":
-        return typeof product.priceUsd === "number";
+        return true;
       case "hold":
       case "sold":
         return false;
@@ -55,7 +59,7 @@ function isAvailable(product: HeroCoverSource): boolean {
       }
     }
   }
-  return typeof product.priceUsd === "number";
+  return true;
 }
 
 function isApparelMa(ma: string): boolean {
