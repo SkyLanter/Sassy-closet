@@ -93,6 +93,9 @@ async function bytesFromCatalogSrc(
   if (embedded) {
     const folder = normalizeMa(embedded[1] ?? ma);
     const file = embedded[2] ?? "";
+    if (isOffLiveSell(folder)) {
+      return null;
+    }
     const named = await readPublicNamedFile(folder, file);
     if (named) {
       return named;
