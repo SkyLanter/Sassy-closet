@@ -31,9 +31,11 @@ export function HeroEditorial({ products }: { products: HeroProducts }) {
             href="#home-looks"
             className="mt-4 inline-flex h-11 items-center gap-2 rounded-full bg-ink px-6 font-sans text-[0.8125rem] font-medium tracking-[0.06em] text-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--gold-deep)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--paper)] motion-safe:transition-opacity motion-safe:duration-150 hover:opacity-90"
           >
-            <span lang="vi">Xem tủ đồ</span>
-            {" · "}
-            <span lang="en">Shop the closet</span>
+            <span>
+              <span lang="vi">Xem tủ đồ</span>
+              {" · "}
+              <span lang="en">Shop the closet</span>
+            </span>
           </a>
         </div>
         {covers.starters ? <HeroCollage starters={covers.starters} pool={covers.pool} /> : null}

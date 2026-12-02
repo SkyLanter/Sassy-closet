@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import {
   buildHeroCovers,
   HERO_APPAREL_TYPES,
@@ -9,6 +11,7 @@ import {
   heroTileName,
   shownHeroTile,
 } from "../components/hero-covers";
+import { HeroEditorial } from "../components/hero-mesh";
 import { parseCatalogDocument } from "../lib/product-parse";
 import { shopVisibleLooks } from "../lib/site-settings";
 import type { Product } from "../lib/types";
@@ -51,6 +54,17 @@ test("visible hero copy is the headline and the shop button", () => {
   assert.equal(source.includes("Sassy Closet · Bay Area"), false);
   assert.equal(source.includes("Ren mềm"), false);
   assert.equal(source.includes("Soft lace"), false);
+});
+
+test("the hero CTA renders the spaced middle dot", () => {
+  const html = renderToStaticMarkup(createElement(HeroEditorial, { products: [] }));
+  const anchor = html.match(/<a\b[^>]*href="#home-looks"[^>]*>[\s\S]*?<\/a>/)?.[0] ?? "";
+  const text = anchor.replace(/<!--.*?-->/g, "").replace(/<[^>]+>/g, "");
+  assert.ok(text.includes("đồ · Shop"), text);
+  assert.equal(
+    anchor.replace(/^<a\b[^>]*>/, "").replace(/<\/a>$/, ""),
+    '<span><span lang="vi">Xem tủ đồ</span> · <span lang="en">Shop the closet</span></span>',
+  );
 });
 
 test("seed covers rotate from D01, A07, and A03 with no held or excluded mã", () => {
