@@ -1,7 +1,7 @@
 # Sassy Closet — project context
 
 Public shop rules for this repo. Current `origin/main` is
-`b63efcf5f4b6e4fea4f620e844af0c0f687663c4`
+`d44c147d2debf38fdef360a5cc4afe62607d70e6`
 (verified with `git rev-parse origin/main` on 2026-12-02).
 
 ## Hosts
@@ -35,4 +35,4 @@ HARD_RECHECK_PYTHON=$PWD/.venv/bin/python scripts/hard_recheck.sh --base origin/
 
 `.venv` is the auto-list bootstrap venv (`scripts/bootstrap_autolist.sh`). If `HARD_RECHECK_PYTHON` is unset, the script uses `/tmp/venv08/bin/python` when that binary is executable, otherwise `python3`.
 
-On current `origin/main`, omitting `--base` still defaults to `eb8a143` (or the root commit). Guard summary lines can print PASS while pytest failed; the required pytest step still fails the run. #215, #216, and draft #460 all touch `scripts/hard_recheck.sh` and its runner test. Do not collide with them.
+On current `origin/main` `d44c147d2debf38fdef360a5cc4afe62607d70e6`, omitting `--base` still defaults to `eb8a143` (or the root commit). Guard summary lines can print PASS while pytest failed; the required pytest step still fails the run. #215, #216, and #460 all touch `scripts/hard_recheck.sh` and its runner test. #457, #460, and #458 are merged. Do not collide with #215 or #216.
