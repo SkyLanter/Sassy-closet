@@ -29,15 +29,31 @@ export const HERO_B_MIN = 2;
 export type HeroBSource = MaMedia & {
   titleVn: string;
   titleEn: string;
-  /** Admin rows carry status; shop looks are already filtered and omit it. */
+  /** Admin rows carry status; shop looks (ShopLook) strip it. */
   status?: string;
+  /** Read server-side only as a live-sell gate; never passed to the client. */
+  priceUsd?: number | null;
 };
 
 const EXCLUDED_SET: ReadonlySet<string> = new Set(HERO_B_EXCLUDED.map(canonicalMaSpelling));
 
+/**
+ * Fail closed: a row is hero-eligible only when it is clearly live for sale.
+ * The home path feeds ShopLooks, which strip `status` and keep `hold` (inbox-price)
+ * looks with `priceUsd: null`. So "status missing" cannot mean "available"; a missing
+ * status is only safe together with a usable price (finite, > 0). Requiring `status`
+ * instead would empty the hero, since real home-path looks never carry it.
+ */
+function hasUsablePrice(priceUsd: number | null | undefined): boolean {
+  return typeof priceUsd === "number" && Number.isFinite(priceUsd) && priceUsd > 0;
+}
+
 function heroCoverFor(source: HeroBSource): HeroBCover | null {
   const ma = canonicalMaSpelling(source.ma);
   if (EXCLUDED_SET.has(ma) || isOffLiveSell(ma)) {
+    return null;
+  }
+  if (!hasUsablePrice(source.priceUsd)) {
     return null;
   }
   if (source.status !== undefined && source.status !== "available") {

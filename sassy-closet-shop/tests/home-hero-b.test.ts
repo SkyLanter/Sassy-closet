@@ -36,6 +36,7 @@ function look(ma: string, src = `/products/${ma}/cover.jpg`, extra: Partial<Hero
     titleEn: `Name ${ma}`,
     colors: [],
     images: src ? [{ src, colorId: null, order: 1 }] : [],
+    priceUsd: 30,
     ...extra,
   };
 }
@@ -126,6 +127,50 @@ test("hero B on a 62-look live-like catalog (seed + V/G rows) keeps D01 first an
   const withoutD01 = heroBCovers(live.filter((row) => row.ma !== "D01"));
   assert.equal(withoutD01[0]?.ma, HERO_B_PREFERRED.find((ma) => ma !== "D01" && live.some((row) => row.ma === ma)));
   assert.ok(!withoutD01.some((cover) => cover.ma === "D01"));
+});
+
+test("hero B drops a seed D01 set to hold on the real home path (status stripped, price null)", () => {
+  const doc = JSON.parse(read("data/products.json")) as { products: Array<Record<string, unknown>> };
+  const d01 = doc.products.find((row) => row.ma === "D01");
+  assert.ok(d01, "seed has D01");
+  d01.status = "hold";
+  d01.priceUsd = null;
+  const looks = shopVisibleLooks(parseCatalogDocument(doc).products);
+  const heldD01 = looks.find((row) => row.ma === "D01");
+  assert.ok(heldD01, "hold D01 stays shop-visible (inbox price)");
+  assert.ok(!("status" in heldD01), "ShopLook strips status");
+  assert.equal(heldD01.priceUsd, null);
+  const covers = heroBCovers(looks);
+  assert.ok(!covers.some((cover) => cover.ma === "D01"), "hold D01 must not reach the hero");
+  const priceByMa = new Map(looks.map((row) => [row.ma, row.priceUsd]));
+  const nextLive = HERO_B_PREFERRED.find((ma) => ma !== "D01" && typeof priceByMa.get(ma) === "number");
+  assert.ok(nextLive);
+  assert.equal(covers[0]?.ma, nextLive);
+  if (looks.some((row) => row.ma === "S01" && row.priceUsd !== null)) {
+    assert.equal(covers[0]?.ma, "S01");
+  }
+  for (const cover of covers) {
+    const price = priceByMa.get(cover.ma);
+    assert.ok(typeof price === "number" && price > 0, `${cover.ma} must have a live price`);
+  }
+});
+
+test("hero B fails closed: no usable price or non-available status is never a cover", () => {
+  const mas = (sources: HeroBSource[]) => heroBCovers(sources).map((cover) => cover.ma);
+  const filler = [look("O04"), look("O05")];
+  for (const [label, row] of [
+    ["priceUsd null, no status", look("D01", undefined, { priceUsd: null })],
+    ["priceUsd undefined, no status", look("D01", undefined, { priceUsd: undefined })],
+    ["priceUsd NaN", look("D01", undefined, { priceUsd: Number.NaN })],
+    ["priceUsd 0", look("D01", undefined, { priceUsd: 0 })],
+    ["status hold with a price", look("D01", undefined, { status: "hold", priceUsd: 30 })],
+    ["status sold", look("D01", undefined, { status: "sold", priceUsd: 30 })],
+    ["unknown status", look("D01", undefined, { status: "draft", priceUsd: 30 })],
+  ] as const) {
+    assert.ok(!mas([row, ...filler]).includes("D01"), label);
+  }
+  assert.deepEqual(mas([look("D01", undefined, { priceUsd: 46 }), ...filler]), ["D01", "O04", "O05"], "numeric price, no status: live");
+  assert.deepEqual(mas([look("D01", undefined, { status: "available", priceUsd: 46 }), ...filler]), ["D01", "O04", "O05"]);
 });
 
 test("hero B skips covers that failed to load and never spins on nothing", () => {
