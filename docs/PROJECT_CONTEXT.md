@@ -16,10 +16,10 @@ Public shop rules for this repo. Current `origin/main` is
 - No force-push. No rebase. On a GitHub conflict, stop and report.
 - No deploys. No Blob or KV writes.
 - No price, formula, tier, or `data/held.json` changes. S06 stays $25. Held mãs stay 404.
-- No deletes of live catalog rows, photos, or mãs. Meta stays read-only (no edits, deletes, or reposts).
-- Minimal visual change, strictest on the sell site. No new features.
+- No deletes of live catalog rows, photos, or mãs. No Meta edits without Boss's exact word. The A16 caption edit after V06 is live is a pending Boss decision, not an approved exception.
+- Minimal visual change, strictest on the sell site. Improve existing features and fix bugs (Boss Nov 30); no brand-new features (Boss Nov 29: improve what exists).
 - Intake stays open, including cost and `sourceLink`. No login gates.
-- Incomplete intake never publishes. Do not silently change a cost or a sell price. Auto-approve a price only when the floor and tier check pass; otherwise wait for Boss.
+- Incomplete Taobao intake never goes live on the sell site. Any new mã without a Boss-approved price stays held until Boss says yes. Do not silently change a cost or a sell price. Auto-approve a price only when the floor and tier check pass; otherwise wait for Boss.
 
 ## Q02
 
@@ -33,4 +33,6 @@ From the repo root, pass the base explicitly:
 HARD_RECHECK_PYTHON=$PWD/.venv/bin/python scripts/hard_recheck.sh --base origin/main
 ```
 
-On current `origin/main`, omitting `--base` still defaults to `eb8a143` (or the root commit). Guard summary lines can print PASS while pytest failed; the required pytest step still fails the run. #215 and #216 already cover the related nits. Do not collide with them.
+`.venv` is the auto-list bootstrap venv (`scripts/bootstrap_autolist.sh`). If `HARD_RECHECK_PYTHON` is unset, the script uses `/tmp/venv08/bin/python` when that binary is executable, otherwise `python3`.
+
+On current `origin/main`, omitting `--base` still defaults to `eb8a143` (or the root commit). Guard summary lines can print PASS while pytest failed; the required pytest step still fails the run. #215, #216, and draft #460 all touch `scripts/hard_recheck.sh` and its runner test. Do not collide with them.
