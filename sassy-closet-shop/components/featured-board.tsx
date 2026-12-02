@@ -27,6 +27,7 @@ import {
   collectionEmptyCopy,
   FEATURED_ALL_ARIA,
   lookCountLabel,
+  looksBrowseTotal,
 } from "@/lib/look-count";
 import { filterLooksByQuery, LOOK_SEARCH_TAB_EMPTY, searchQuoteText, shopSearchNeedle } from "@/lib/look-search";
 import { easeOutFast, slideDirection } from "@/lib/motion";
@@ -108,13 +109,10 @@ export function FeaturedBoard({
     () => countLooksByType(searched, types, activeSize),
     [activeSize, searched, types],
   );
-  const browseCount = useMemo(() => {
-    let total = 0;
-    for (const type of shownTypes) {
-      total += sections.get(type)?.length ?? 0;
-    }
-    return total;
-  }, [sections, shownTypes]);
+  const browseCount = useMemo(
+    () => looksBrowseTotal(landingType, types, shownTypes, (type) => sections.get(type)?.length ?? 0),
+    [landingType, sections, shownTypes, types],
+  );
   const countLabel = lookCountLabel(browsing ? browseCount : visible.length);
 
   const chooseBrowse = useCallback(

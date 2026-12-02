@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { categoryFromHash, categorySectionId, TYPE_SLUGS } from "../lib/categories";
+import { looksBrowseTotal } from "../lib/look-count";
 import { looksFilterScrollBehavior, looksFilterScrollTarget } from "../lib/looks-filter-scroll";
 import type { MaLetter } from "../lib/ma";
 
@@ -35,7 +36,7 @@ test("home Looks browsing filters on the existing tabs without a second All or a
     source,
     /const shownTypes =\s*landingType \|\| browseType === "all" \? routeTypes : routeTypes\.filter\(\(type\) => type === browseType\)/,
   );
-  assert.match(source, /for \(const type of shownTypes\)/);
+  assert.match(source, /looksBrowseTotal\(landingType, types, shownTypes,/);
   assert.match(source, /setActive\(browseType === "all" \? null : browseType\)/);
   assert.match(source, /flushSync\(\(\) => chooseBrowse\("all"\)\)/);
   assert.match(source, /flushSync\(\(\) => chooseBrowse\(type\)\)/);
@@ -116,4 +117,12 @@ test("deep All scroll then a short category targets the rail, not the old offset
   );
   assert.equal(looksFilterScrollBehavior(true), "instant");
   assert.equal(looksFilterScrollBehavior(false), "instant");
+});
+
+test("category route Looks count sums every type, matching main", () => {
+  const types = ["A", "D", "S"];
+  const lengthOf = (type: string) => (type === "A" ? 15 : type === "D" ? 3 : 22);
+  assert.equal(looksBrowseTotal("D", types, ["D"], lengthOf), 40);
+  assert.equal(looksBrowseTotal(null, types, types, lengthOf), 40);
+  assert.equal(looksBrowseTotal(null, types, ["D"], lengthOf), 3);
 });
