@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 import urllib.request
+from decimal import Decimal
 from pathlib import Path
 
 from openpyxl import Workbook
@@ -467,6 +468,17 @@ def test_gail_in_catalog_text_sets_b01_referenced() -> None:
 def test_parse_home_prices_reads_embedded_price_usd() -> None:
     html = '{"ma":"S06","titleEn":"Washed distressed overalls","priceUsd":25}'
     assert parse_home_prices(html)["S06"] == 25
+
+
+def test_parse_home_prices_reads_escaped_flight_payload() -> None:
+    html = '\\"ma\\":\\"S06\\",\\"priceUsd\\":25,...\\"ma\\":\\"A05\\",\\"priceUsd\\":30'
+    prices = parse_home_prices(html)
+    assert prices == {"S06": Decimal("25"), "A05": Decimal("30")}
+    assert all(price is not None for price in prices.values())
+
+
+def test_parse_home_prices_empty_input_is_empty() -> None:
+    assert parse_home_prices("") == {}
 
 
 def test_cli_writes_reports_and_does_not_touch_held_or_network(tmp_path: Path, monkeypatch) -> None:
