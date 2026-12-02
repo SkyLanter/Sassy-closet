@@ -1,100 +1,107 @@
 import Image from "next/image";
 import Link from "next/link";
-import { SKIP_TO_LOOKS } from "@/lib/pdp-copy";
 
 /** Home hero: bilingual brand type + D01/A13/A03 catalog collage. */
 
 const HERO_TILES = [
   {
     ma: "D01",
-    href: "/m/D01",
     src: "/products/D01/cover.jpg",
-    captionVn: "Đầm hồng WITHMIN",
-    captionEn: "Pink WITHMIN dress",
-    priority: true,
-    sizes: "(max-width: 1023px) 66vw, 640px",
-    frame: "relative col-span-2 row-span-2 min-h-0",
-    objectPosition: "object-center",
+    titleVn: "Đầm hồng WITHMIN",
+    titleEn: "Pink WITHMIN dress",
   },
   {
     ma: "A13",
-    href: "/m/A13",
     src: "/products/A13/cover.jpg",
-    captionVn: "Áo len mèo hoa",
-    captionEn: "Pink floral kitten knit",
-    priority: false,
-    sizes: "(max-width: 1023px) 32vw, 320px",
-    frame: "relative min-h-0",
-    objectPosition: "object-center",
+    titleVn: "Áo len mèo hoa",
+    titleEn: "Pink floral kitten knit",
   },
   {
     ma: "A03",
-    href: "/m/A03",
     src: "/products/A03/cover.jpg",
-    captionVn: "Áo bèo kem",
-    captionEn: "Ivory ruffle blouse",
-    priority: false,
-    sizes: "(max-width: 1023px) 32vw, 320px",
-    frame: "relative min-h-0",
-    objectPosition: "object-center",
+    titleVn: "Áo bèo kem",
+    titleEn: "Ivory ruffle blouse",
   },
 ] as const;
 
+const HERO_LABEL = {
+  D01: "Sassy Closet · Đầm hồng WITHMIN · Pink WITHMIN dress",
+  A13: "Sassy Closet · Áo len mèo hoa · Pink floral kitten knit",
+  A03: "Sassy Closet · Áo bèo kem · Ivory ruffle blouse",
+} as const;
+
 export function HeroEditorial() {
   return (
-    <section className="hero-editorial relative isolate overflow-hidden">
-      <div className="ky-gutter mx-auto grid max-w-7xl gap-6 py-6 sm:gap-8 sm:py-8 lg:grid-cols-12 lg:items-stretch lg:gap-x-10 lg:py-10">
-        <div className="order-1 lg:col-span-4 lg:col-start-1 lg:row-start-1 lg:self-start">
-          <p
-            className="font-sans text-[11px] font-medium uppercase tracking-[0.22em] text-gold-ink"
-            translate="no"
-          >
-            Sassy Closet
+    <section
+      className="hero-editorial relative isolate overflow-hidden bg-paper"
+      aria-labelledby="home-hero-title"
+    >
+      <div className="mx-auto max-w-7xl px-4 pt-6 pb-6 lg:grid lg:grid-cols-12 lg:items-center lg:gap-10 lg:px-8 lg:pt-12 lg:pb-12">
+        <div className="mb-5 lg:col-span-5 lg:mb-0">
+          <p className="font-sans text-[length:var(--sc-type-eyebrow)] font-medium uppercase tracking-[0.22em] text-[color:var(--gold-ink)]">
+            Sassy Closet · Bay Area
           </p>
           <h2
-            className="mt-3 font-display text-[3.25rem] font-medium leading-[0.92] tracking-[0.01em] text-balance text-ink sm:text-6xl lg:text-[4.5rem]"
-            lang="vi"
+            id="home-hero-title"
+            className="mt-3 font-display text-[2.75rem] font-medium leading-[1.02] text-ink lg:text-[4.5rem]"
           >
-            Look trong tủ
+            <span lang="vi">Xinh mỗi ngày.</span>
+            <span
+              lang="en"
+              className="mt-1 block font-display text-[1.5rem] font-normal italic leading-tight text-[color:var(--gold-ink)] lg:text-[2rem]"
+            >
+              Pretty, every day.
+            </span>
           </h2>
-          <p className="mt-3 max-w-[16rem] font-sans text-[15px] leading-relaxed text-ink" lang="en">
-            Looks from the closet.
+          <p className="mt-3 max-w-[34ch] font-sans text-[length:var(--sc-type-body)] leading-relaxed text-muted lg:text-[0.9375rem]">
+            <span lang="vi" className="block">
+              Ren mềm, len xinh, chấm bi và những món nhỏ đáng yêu — chọn riêng cho nàng ở Bay Area.
+            </span>
+            <span lang="en" className="mt-1 block">
+              Soft lace, sweet knits, polka dots and little treats — picked for you in the Bay Area.
+            </span>
           </p>
+          <a
+            href="#home-looks"
+            className="mt-5 inline-flex h-11 items-center gap-2 rounded-full bg-ink px-6 font-sans text-[0.8125rem] font-medium tracking-[0.06em] text-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--gold-deep)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--paper)] motion-safe:transition-opacity motion-safe:duration-150 hover:opacity-90"
+          >
+            <span lang="vi">Xem tủ đồ</span>
+            {" · "}
+            <span lang="en">Shop the closet</span>
+          </a>
         </div>
-        <ul className="order-2 grid aspect-[9/8] grid-cols-3 grid-rows-2 gap-2 sm:gap-3 lg:col-span-8 lg:col-start-5 lg:row-span-2 lg:row-start-1">
-          {HERO_TILES.map((tile) => (
-            <li key={tile.ma} className={tile.frame}>
+        <div className="grid h-[300px] grid-cols-[1.35fr_1fr] grid-rows-2 gap-2 lg:col-span-7 lg:h-[540px] lg:gap-3">
+          {HERO_TILES.map((tile) => {
+            const large = tile.ma === "D01";
+            return (
               <Link
-                href={tile.href}
-                className="group absolute inset-0 block touch-manipulation focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2"
-                translate="no"
+                key={tile.ma}
+                href={`/m/${tile.ma}`}
+                aria-label={HERO_LABEL[tile.ma]}
+                className={`group relative block overflow-hidden rounded-[var(--sc-photo-radius)] bg-blush touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--gold-deep)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--paper)]${large ? " row-span-2" : ""}`}
               >
                 <Image
                   src={tile.src}
                   alt=""
                   fill
                   draggable={false}
-                  sizes={tile.sizes}
-                  className={`select-none object-cover ${tile.objectPosition} motion-safe:transition-opacity motion-safe:duration-150 motion-safe:hover-hover:group-hover:opacity-[0.97]`}
-                  priority={tile.priority}
-                  fetchPriority={tile.priority ? "high" : "auto"}
+                  sizes={large ? "(max-width: 1023px) 56vw, 400px" : "(max-width: 1023px) 38vw, 300px"}
+                  className="select-none object-cover object-center motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-[1.03]"
+                  {...(large ? { priority: true, fetchPriority: "high" as const } : {})}
                 />
-                <p className="pointer-events-none absolute inset-x-0 bottom-0 line-clamp-2 bg-paper/95 px-2 py-1.5 text-[10px] leading-snug tracking-[0.04em] text-ink sm:text-[11px]">
-                  <span lang="vi">{tile.captionVn}</span>
-                  <span className="text-gold-ink"> · </span>
-                  <span lang="en">{tile.captionEn}</span>
-                </p>
+                <span
+                  lang="vi"
+                  aria-hidden="true"
+                  className="pointer-events-none absolute bottom-2 left-2 rounded-full bg-paper/90 px-2.5 py-1 font-sans text-[0.6875rem] font-medium text-ink"
+                >
+                  {tile.titleVn}
+                </span>
               </Link>
-            </li>
-          ))}
-        </ul>
-        <a
-          href="#home-looks"
-          className="order-3 inline-flex min-h-11 touch-manipulation items-center self-start font-sans text-[11px] font-medium uppercase tracking-[0.18em] text-ink underline decoration-gold/70 underline-offset-[6px] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 motion-safe:transition-colors motion-safe:duration-150 motion-safe:hover-hover:hover:text-gold-ink lg:col-span-4 lg:col-start-1 lg:row-start-2 lg:self-end"
-        >
-          {SKIP_TO_LOOKS}
-        </a>
+            );
+          })}
+        </div>
       </div>
+      <span id="home-looks" aria-hidden="true" className="block scroll-mt-28" />
     </section>
   );
 }

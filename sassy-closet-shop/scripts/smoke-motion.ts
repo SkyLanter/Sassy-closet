@@ -1111,66 +1111,62 @@ if (!options.includes('data-testid="viewing-color" lang="vi"')) {
   fail("Viewing-color live region must stay marked Vietnamese");
 }
 const hero = read("components/hero-mesh.tsx");
-if (!hero.includes('href="/m/D02"') || !hero.includes('aria-label="Sassy Closet · Đầm trắng WITHMIN · White WITHMIN dress"') || hero.includes("tracking-[0.32em]")) {
-  fail("Hero must be one named D02 link with no loud wordmark");
+if (
+  !hero.includes("Sassy Closet · Bay Area") ||
+  !hero.includes("Xinh mỗi ngày.") ||
+  !hero.includes("Pretty, every day.") ||
+  hero.includes("tracking-[0.32em]")
+) {
+  fail("Hero brand lines must be the bilingual Bay Area lockup, with no loud wordmark");
 }
-if (hero.split("select-none").length - 1 < 2) {
-  fail("Hero panels must not select on tap");
+if (!hero.includes("Xem tủ đồ") || !hero.includes("Shop the closet") || !hero.includes('href="#home-looks"') || !hero.includes('id="home-looks"')) {
+  fail("Hero CTA must jump to the looks anchor");
 }
-if (hero.split("draggable={false}").length - 1 < 2 || hero.includes("liquid-glass-caption")) {
-  fail("Hero panels must not drag; no glass caption over the photo");
+if (hero.includes("D02") || hero.includes("A16") || hero.includes("/editorial/")) {
+  fail("Hero must not use D02, A16, or editorial art");
 }
-if (hero.split('sizes="(max-width: 768px) 50vw, 640px"').length - 1 < 2) {
-  fail("Hero panels must declare half-viewport phone sizes, 640px desktop");
+const heroSrcs = hero.match(/\/products\/[A-Z]\d{2}\/[\w-]+\.jpg/g) ?? [];
+if (
+  new Set(heroSrcs).size !== 3 ||
+  !heroSrcs.includes("/products/D01/cover.jpg") ||
+  !heroSrcs.includes("/products/A13/cover.jpg") ||
+  !heroSrcs.includes("/products/A03/cover.jpg")
+) {
+  fail("Hero collage must be the D01, A13, and A03 covers");
 }
-{
-  const coverSize = jpegSize(readFileSync(path.join(process.cwd(), "public/products/D02/cover.jpg")));
-  const backSize = jpegSize(readFileSync(path.join(process.cwd(), "public/products/D02/photo-2.jpg")));
-  if (
-    !hero.includes("width={900}") ||
-    !hero.includes("height={1200}") ||
-    !coverSize ||
-    coverSize.width !== 900 ||
-    coverSize.height !== 1200 ||
-    !backSize ||
-    backSize.width !== 900 ||
-    backSize.height !== 1200
-  ) {
-    fail("Hero panels must declare each D02 JPEG's intrinsic 900×1200");
+if ((hero.match(/select-none/g) ?? []).length < 1 || (hero.match(/draggable=\{false\}/g) ?? []).length < 1 || hero.includes("liquid-glass-caption")) {
+  fail("Hero photos must not drag or select; no glass caption");
+}
+if (!hero.includes("(max-width: 1023px) 56vw, 400px") || !hero.includes("(max-width: 1023px) 38vw, 300px")) {
+  fail("Hero tiles must declare collage sizes");
+}
+for (const ma of ["D01", "A13", "A03"]) {
+  const file = path.join(process.cwd(), "public", "products", ma, "cover.jpg");
+  const size = jpegSize(readFileSync(file));
+  if (!existsSync(file) || !size || size.height <= size.width) {
+    fail("Hero covers must be portrait catalog JPEGs");
   }
 }
-if (
-  !hero.includes('src="/products/D02/cover.jpg"') ||
-  !hero.includes('src="/products/D02/photo-2.jpg"') ||
-  hero.includes("/editorial/") ||
-  !existsSync(path.join(process.cwd(), "public/products/D02/cover.jpg")) ||
-  !existsSync(path.join(process.cwd(), "public/products/D02/photo-2.jpg"))
-) {
-  fail("Hero must show the D02 front and back panels together");
-}
-if (!hero.includes("grid-cols-2")) {
-  fail("Hero must be two equal columns so front and back both show");
-}
 if (!hero.includes('alt=""')) {
-  fail("Hero photo must stay decorative under the Sassy Closet kicker");
+  fail("Hero photos stay decorative under the bilingual link names");
 }
-if (!hero.includes("mx-auto grid max-w-7xl grid-cols-2") || !hero.includes("aspect-[3/4] h-auto w-full")) {
-  fail("Hero must be two 3/4 panels in the max-w-7xl grid");
-}
-if (!hero.includes("grid-cols-2 gap-px bg-ink/10")) {
-  fail("Hero front and back must meet on a 1px ink hairline");
+if (!hero.includes("grid-cols-[1.35fr_1fr]") || !hero.includes("row-span-2") || !hero.includes("h-[300px]") || !hero.includes("lg:h-[540px]")) {
+  fail("Hero collage must be one tall tile beside two stacked tiles");
 }
 if (!hero.includes("object-cover object-center") || hero.includes("object-top") || hero.includes("object-[center_35%]")) {
-  fail("D02 hero panels must cover-crop from centre");
+  fail("Hero tiles must cover-crop from centre");
 }
-if (!hero.includes("hero-editorial relative isolate overflow-hidden bg-blush")) {
-  fail("Hero section must sit on blush");
+if (!hero.includes("hero-editorial relative isolate overflow-hidden bg-paper")) {
+  fail("Hero section must sit on paper");
 }
-if (!hero.includes('fetchPriority="high"') || (hero.match(/\spriority\s/g) ?? []).length !== 1) {
+if (!hero.includes('fetchPriority: "high"') || (hero.match(/\bpriority\b/g) ?? []).length !== 1) {
   fail("Hero front panel must load first");
 }
-if (!hero.includes("motion-safe:transition-opacity motion-safe:duration-150 group-hover:opacity-[0.97]")) {
-  fail("Hero hover must stay a quiet 150ms opacity dip");
+if (!hero.includes("motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-[1.03]")) {
+  fail("Hero hover must stay a motion-safe zoom");
+}
+if (!hero.includes("motion-safe:transition-opacity motion-safe:duration-150")) {
+  fail("Hero CTA fade must stay motion-safe");
 }
 if (cta.includes("-bottom-0.5")) {
   fail("Message gold hairline must sit inside the CTA, not clipped below it");
