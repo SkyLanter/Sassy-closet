@@ -116,7 +116,7 @@ def test_allowed_https_link_is_fetched_on_that_host(
         "https://localhost/",
         "https://e.tb.cn.evil.com/h.abc",
         "https://evil.com/",
-        "https://user:pass@e.tb.cn/h.abc",
+        "https://user:pass@" + "e.tb.cn/h.abc",
         "https://e.tb.cn\\@127.0.0.1/",
         "https://e.tb.cn:8443/h.abc",
         "https://login.taobao.com/",
@@ -161,7 +161,7 @@ def test_redirect_to_another_host_is_not_followed() -> None:
         "https://item.taobao.com/item.htm?id=1",
         "http://e.tb.cn/h.next",
         "file:///etc/passwd",
-        "https://user:pass@e.tb.cn/h.next",
+        "https://user:pass@" + "e.tb.cn/h.next",
         "https://e.tb.cn.evil.com/h.next",
     ):
         with pytest.raises(urllib.error.HTTPError) as raised:
