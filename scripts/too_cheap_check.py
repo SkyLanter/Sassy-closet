@@ -227,7 +227,18 @@ def markdown(summary: dict, title: str = "Too-cheap check") -> str:
 def load_live(path: Path) -> dict[str, float]:
     data = json.loads(path.read_text(encoding="utf-8"))
     if isinstance(data, dict) and "products" in data:
-        return {norm_ma(p["ma"]): float(p["priceUsd"]) for p in data["products"]}
+        # Null or missing priceUsd must not abort the file. evaluate already
+        # records skip-missing for a non-finite price. bool is an int, so
+        # True/False stay NaN instead of becoming $1 or $0.
+        out: dict[str, float] = {}
+        for product in data["products"]:
+            value = product.get("priceUsd")
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                price = float("nan")
+            else:
+                price = float(value)
+            out[norm_ma(product["ma"])] = price
+        return out
     if isinstance(data, dict) and "prices" in data:
         return {norm_ma(k): float(v) for k, v in data["prices"].items()}
     raise ValueError(f"{path}: expected a catalog with products[] or a prices map")
