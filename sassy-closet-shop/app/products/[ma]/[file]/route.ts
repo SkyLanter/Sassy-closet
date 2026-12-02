@@ -7,6 +7,7 @@ import { coverSrc } from "@/lib/product-media";
 import { readLiveCatalogDocumentForShop } from "@/lib/catalog-store";
 import { isSellableMa } from "@/lib/sell-contract";
 import { isOffLiveSell } from "@/lib/held-incomplete";
+import { localPublicPath } from "@/lib/share-photo";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -106,9 +107,13 @@ async function bytesFromCatalogSrc(
     return readPublicCover(ma);
   }
   if (src.startsWith("/uploads/") || src.startsWith("/")) {
+    const dest = localPublicPath(src);
+    if (!dest) {
+      return null;
+    }
     try {
+      const body = await readFile(dest);
       const relative = src.split("?")[0] ?? src;
-      const body = await readFile(path.join(process.cwd(), "public", relative.replace(/^\//, "")));
       return { body, type: mimeFor(relative) };
     } catch {
       return readPublicCover(ma);
