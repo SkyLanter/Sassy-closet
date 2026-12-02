@@ -271,7 +271,7 @@ export function HeroCollage({
       {ready && !reduce && canSpin ? (
         <button
           type="button"
-          className="absolute bottom-2 right-2 z-10 inline-flex h-8 w-8 items-center justify-center rounded-full bg-paper/90 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--gold-deep)]"
+          className="absolute bottom-2 right-2 z-10 inline-flex h-8 w-8 touch-manipulation items-center justify-center rounded-full bg-paper/90 text-ink before:absolute before:-inset-1.5 before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--gold-deep)]"
           aria-label="Tạm dừng ảnh · Pause photos"
           aria-pressed={userPaused}
           onClick={() => setUserPaused((value) => !value)}
