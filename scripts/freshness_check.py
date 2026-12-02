@@ -23,6 +23,7 @@ import re
 import sys
 import urllib.error
 import urllib.request
+from urllib.parse import urlsplit
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -315,6 +316,15 @@ _ITEM_URL_RE = re.compile(
     flags=re.IGNORECASE,
 )
 _QUERY_PRICE_RE = re.compile(r"(?:^|&)price=(\d+(?:\.\d{1,2})?)(?!\d)")
+# Public pages this checker already reads. _fetch_taobao fetches no other host.
+_TAOBAO_FETCH_HOSTS = frozenset(
+    {
+        "e.tb.cn",
+        "item.taobao.com",
+        "detail.tmall.com",
+        "h5.m.taobao.com",
+    }
+)
 
 
 def _price_from_item_url(html: str) -> Decimal | None:
@@ -1201,12 +1211,53 @@ def _fetch_pdp(origin: str, ma: str) -> PdpView:
     return PdpView(status, price, None)
 
 
+def _canonical_taobao_url(url: str) -> str | None:
+    """https URL on a host this checker already reads, or None."""
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname
+        port = parts.port
+    except ValueError:
+        return None
+    if parts.scheme != "https" or host not in _TAOBAO_FETCH_HOSTS:
+        return None
+    if parts.username is not None or parts.password is not None:
+        return None
+    if port not in (None, 443):
+        return None
+    path = parts.path or "/"
+    if not path.startswith("/") or path.startswith("//"):
+        return None
+    canonical = f"https://{host}{path}"
+    if parts.query:
+        canonical += "?" + parts.query
+    return canonical
+
+
+class _SameHostHttpsRedirect(urllib.request.HTTPRedirectHandler):
+    """Follow a redirect only when it stays on the same https host."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        current = _canonical_taobao_url(req.full_url)
+        target = _canonical_taobao_url(newurl)
+        if (
+            current is None
+            or target is None
+            or urlsplit(target).hostname != urlsplit(current).hostname
+        ):
+            raise urllib.error.HTTPError(req.full_url, code, msg, headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, target)
+
+
 def _fetch_taobao(row: IntakeRow) -> TaobaoView:
     code = norm_ma(row.ma)
     link = (row.link or "").strip()
     if link == "":
         return TaobaoView(code, "skip", None, "no source link")
-    status, body, error = _http_get(link)
+    allowed = _canonical_taobao_url(link)
+    if allowed is None:
+        return TaobaoView(code, "skip", None, "login-walled or unreachable")
+    status, body, error = _http_get(allowed, same_host=True)
     if error:
         return TaobaoView(code, "skip", None, "login-walled or unreachable")
     classified = classify_taobao(status, body)
@@ -1221,17 +1272,25 @@ def _fetch_taobao(row: IntakeRow) -> TaobaoView:
     )
 
 
-def _http_get(url: str, timeout: float = 20) -> tuple[int, str, str | None]:
-    status, raw, error = _http_get_bytes(url, timeout)
+def _http_get(url: str, timeout: float = 20, *, same_host: bool = False) -> tuple[int, str, str | None]:
+    status, raw, error = _http_get_bytes(url, timeout, same_host=same_host)
     if error or raw is None:
         return status, "", error
     return status, raw.decode("utf-8", errors="replace"), None
 
 
-def _http_get_bytes(url: str, timeout: float = 20) -> tuple[int, bytes | None, str | None]:
+def _http_get_bytes(
+    url: str, timeout: float = 20, *, same_host: bool = False
+) -> tuple[int, bytes | None, str | None]:
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "*/*"})
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        if same_host:
+            response = urllib.request.build_opener(_SameHostHttpsRedirect()).open(request, timeout=timeout)
+        else:
+            response = urllib.request.urlopen(request, timeout=timeout)
+        if response is None:
+            return 0, None, "empty response"
+        with response:
             return getattr(response, "status", 200), response.read(), None
     except urllib.error.HTTPError as error:
         raw = error.read() if error.fp else b""

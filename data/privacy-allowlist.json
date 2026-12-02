@@ -17,5 +17,7 @@
  {"path": "sassy-closet/tests/store.test.ts", "rules": ["cost", "tb_cn"], "reason": "Synthetic store row; link e.tb.cn/example."},
  {"path": "sassy-closet/tests/taobao-lookup-host.test.ts", "rules": ["taobao", "tb_cn"], "reason": "Synthetic shop hosts (placeholder item id) proving lookup will not request any other host."},
  {"path": "sassy-closet/tests/intake-sell-backfill.test.ts", "rules": ["cost", "taobao"], "reason": "Piece 32 replaced the real D05 link with placeholder id=1; costs synthetic."},
- {"path": "07-pricing-parity/PR.md", "rules": ["yen", "cost_table"], "reason": "Illustrative FX/tier table (round ¥ steps), not intake rows."}
+ {"path": "07-pricing-parity/PR.md", "rules": ["yen", "cost_table"], "reason": "Illustrative FX/tier table (round ¥ steps), not intake rows."},
+ {"path": "scripts/freshness_check.py", "rules": ["taobao"], "reason": "Host names the freshness checker already reads. No supplier link or cost."},
+ {"path": "scripts/tests/test_freshness_taobao_host.py", "rules": ["taobao", "tb_cn"], "reason": "Synthetic hosts and placeholder paths proving the Taobao fetch will not request any other host."}
 ]
