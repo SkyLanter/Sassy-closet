@@ -7,6 +7,7 @@ import { coverSrc } from "@/lib/product-media";
 import { readLiveCatalogDocumentForShop } from "@/lib/catalog-store";
 import { isSellableMa } from "@/lib/sell-contract";
 import { isOffLiveSell } from "@/lib/held-incomplete";
+import { declaredRasterImageType, fetchAllowedRemoteImage, remoteImageAllowed } from "@/lib/image-hosts";
 import { localPublicPath } from "@/lib/share-photo";
 
 export const dynamic = "force-dynamic";
@@ -15,16 +16,9 @@ export const runtime = "nodejs";
 const REMOTE_PHOTO_TIMEOUT_MS = 10_000;
 const REMOTE_PHOTO_MAX_BYTES = 8 * 1024 * 1024;
 
-/** A remote catalog photo is served only as a raster image. SVG and non-images fall back. */
+/** A remote catalog photo is served only as a declared raster image. A missing type is not an image. */
 function remotePhotoType(header: string | null): string | null {
-  const raw = (header ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
-  if (!raw) {
-    return "image/jpeg"; // unchanged default when the host sends no type
-  }
-  if (!raw.startsWith("image/") || raw === "image/svg+xml") {
-    return null;
-  }
-  return raw;
+  return declaredRasterImageType(header);
 }
 
 // Catalog gallery names only: cover[-word…], photo-word[-word…], migrated-<hex>.
@@ -121,12 +115,15 @@ async function bytesFromCatalogSrc(
   }
   if (src.startsWith("http://") || src.startsWith("https://")) {
     try {
-      const response = await fetch(src, {
+      if (!remoteImageAllowed(src)) {
+        return readPublicCover(ma);
+      }
+      const response = await fetchAllowedRemoteImage(src, {
         cache: "no-store",
         headers: { "Cache-Control": "no-cache" },
         signal: AbortSignal.timeout(REMOTE_PHOTO_TIMEOUT_MS),
       });
-      if (!response.ok) {
+      if (!response || !response.ok) {
         return readPublicCover(ma);
       }
       const type = remotePhotoType(response.headers.get("content-type"));

@@ -13,15 +13,31 @@ const MA = "B01";
 const LOCAL_COVER = Buffer.from("local-cover-bytes");
 const REMOTE_SRC = "https://x.public.blob.vercel-storage.com/catalog/B01/photo-2.jpg";
 
+type RemoteHandler = (
+  input: RequestInfo | URL,
+  init?: RequestInit,
+) => Response | Promise<Response>;
+
 type RemoteCtx = {
   call: (file: string) => Promise<Response>;
   lastInit: () => RequestInit | undefined;
+  fetchCount: () => number;
+  fetchedUrls: () => string[];
+};
+
+type RemoteOpts = {
+  src?: string;
+  requireFetch?: boolean;
 };
 
 let queue: Promise<void> = Promise.resolve();
 
-function withRemotePhoto(response: Response, run: (ctx: RemoteCtx) => Promise<void>): Promise<void> {
-  const job = queue.then(() => exerciseRemotePhoto(response, run));
+function withRemotePhoto(
+  response: Response | RemoteHandler,
+  run: (ctx: RemoteCtx) => Promise<void>,
+  options: RemoteOpts = {},
+): Promise<void> {
+  const job = queue.then(() => exerciseRemotePhoto(response, run, options));
   queue = job.then(
     () => undefined,
     () => undefined,
@@ -30,15 +46,19 @@ function withRemotePhoto(response: Response, run: (ctx: RemoteCtx) => Promise<vo
 }
 
 async function exerciseRemotePhoto(
-  response: Response,
+  response: Response | RemoteHandler,
   run: (ctx: RemoteCtx) => Promise<void>,
+  options: RemoteOpts,
 ): Promise<void> {
   assert.equal(isOffLiveSell(MA), false);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "shop-photo-remote-"));
   const cwd = process.cwd();
   const savedEnv = { ...process.env };
   const savedFetch = globalThis.fetch;
+  const src = options.src ?? REMOTE_SRC;
+  const requireFetch = options.requireFetch !== false;
   let fetches = 0;
+  const urls: string[] = [];
   let recorded: RequestInit | undefined;
   for (const key of Object.keys(process.env)) {
     if (/BLOB|KV_|VERCEL/.test(key)) {
@@ -60,7 +80,7 @@ async function exerciseRemotePhoto(
       colors: [],
       images: [
         { src: `/products/${MA}/cover.jpg`, colorId: null, order: 1 },
-        { src: REMOTE_SRC, colorId: null, order: 2 },
+        { src, colorId: null, order: 2 },
       ],
       sizes: [],
       fitCm: emptyFitCm(),
@@ -75,9 +95,13 @@ async function exerciseRemotePhoto(
     const { invalidateLiveCatalogMemo } = await import("../lib/catalog-store");
     invalidateLiveCatalogMemo();
     const { GET } = await import("../app/products/[ma]/[file]/route");
-    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       fetches += 1;
+      urls.push(String(input));
       recorded = init;
+      if (typeof response === "function") {
+        return response(input, init);
+      }
       return response.clone();
     }) as typeof fetch;
     const call = async (file: string) => {
@@ -85,14 +109,19 @@ async function exerciseRemotePhoto(
       const result = await GET(new Request(`https://example.invalid/products/${MA}/${file}`), {
         params: Promise.resolve({ ma: MA, file }),
       });
-      if (file === "photo-2.jpg" && fetches === before) {
+      if (requireFetch && file === "photo-2.jpg" && fetches === before) {
         throw new Error(
           "remote image dropped by catalog hydrate on this mã; fetch stub was never called",
         );
       }
       return result;
     };
-    await run({ call, lastInit: () => recorded });
+    await run({
+      call,
+      lastInit: () => recorded,
+      fetchCount: () => fetches,
+      fetchedUrls: () => urls.slice(),
+    });
   } finally {
     globalThis.fetch = savedFetch;
     process.chdir(cwd);
@@ -188,12 +217,104 @@ test("a real remote webp passes through unchanged", async () => {
   );
 });
 
-test("a remote photo with no content-type is still image/jpeg", async () => {
+test("a remote photo with no content-type falls back to the local cover", async () => {
   const bytes = Uint8Array.from([4, 5, 6, 7, 8]);
   await withRemotePhoto(new Response(bytes), async ({ call }) => {
     const res = await call("photo-2.jpg");
     assert.equal(res.status, 200);
-    assert.equal(Buffer.from(await res.arrayBuffer()).equals(Buffer.from(bytes)), true);
+    assert.equal(Buffer.from(await res.arrayBuffer()).equals(LOCAL_COVER), true);
+    assert.match(res.headers.get("content-type") ?? "", /^image\//);
+  });
+});
+
+const REMOTE_JPEG = Buffer.from("remote-jpeg-bytes");
+
+function redirectAware(location: string): RemoteHandler {
+  return (input, init) => {
+    const url = String(input);
+    const manual = init?.redirect === "manual" || init?.redirect === "error";
+    if (url === REMOTE_SRC && manual) {
+      return new Response(null, { status: 302, headers: { location } });
+    }
+    if (url === location || (url === REMOTE_SRC && !manual)) {
+      return new Response(REMOTE_JPEG, {
+        status: 200,
+        headers: { "content-type": "image/jpeg" },
+      });
+    }
+    return new Response("no", { status: 404 });
+  };
+}
+
+test("an http catalog photo is not fetched", async () => {
+  await withRemotePhoto(
+    new Response(REMOTE_JPEG, { status: 200, headers: { "content-type": "image/jpeg" } }),
+    async ({ call, fetchCount }) => {
+      const res = await call("photo-2.jpg");
+      assert.equal(fetchCount(), 0);
+      assert.equal(res.status, 200);
+      assert.equal(Buffer.from(await res.arrayBuffer()).equals(LOCAL_COVER), true);
+    },
+    {
+      src: "http://x.public.blob.vercel-storage.com/catalog/B01/photo-2.jpg",
+      requireFetch: false,
+    },
+  );
+});
+
+test("a remote photo outside the image allowlist is not fetched", async () => {
+  await withRemotePhoto(
+    new Response(REMOTE_JPEG, { status: 200, headers: { "content-type": "image/jpeg" } }),
+    async ({ call, fetchCount }) => {
+      const res = await call("photo-2.jpg");
+      assert.equal(fetchCount(), 0);
+      assert.equal(res.status, 200);
+      assert.equal(Buffer.from(await res.arrayBuffer()).equals(LOCAL_COVER), true);
+    },
+    { src: "https://evil.example/catalog/B01/photo-2.jpg", requireFetch: false },
+  );
+});
+
+test("a remote photo redirect to another host is not followed", async () => {
+  const evil = "https://evil.example/stolen.jpg";
+  await withRemotePhoto(redirectAware(evil), async ({ call, fetchCount, fetchedUrls, lastInit }) => {
+    const res = await call("photo-2.jpg");
+    assert.equal(res.status, 200);
+    assert.equal(Buffer.from(await res.arrayBuffer()).equals(LOCAL_COVER), true);
+    assert.equal(fetchCount(), 1);
+    assert.equal(lastInit()?.redirect, "manual");
+    assert.equal(fetchedUrls().some((url) => url.includes("evil.example")), false);
+  });
+});
+
+test("a remote photo redirect onto http is not followed", async () => {
+  const next = "http://x.public.blob.vercel-storage.com/catalog/B01/photo-2b.jpg";
+  await withRemotePhoto(redirectAware(next), async ({ call, fetchCount, fetchedUrls }) => {
+    const res = await call("photo-2.jpg");
+    assert.equal(res.status, 200);
+    assert.equal(Buffer.from(await res.arrayBuffer()).equals(LOCAL_COVER), true);
+    assert.equal(fetchCount(), 1);
+    assert.equal(fetchedUrls().includes(next), false);
+  });
+});
+
+test("a remote photo redirect to another allowlisted host is not followed", async () => {
+  const next = "https://img.alicdn.com/imgextra/stolen.jpg";
+  await withRemotePhoto(redirectAware(next), async ({ call, fetchedUrls }) => {
+    const res = await call("photo-2.jpg");
+    assert.equal(Buffer.from(await res.arrayBuffer()).equals(LOCAL_COVER), true);
+    assert.equal(fetchedUrls().includes(next), false);
+  });
+});
+
+test("a same-host https redirect of an allowlisted photo is followed", async () => {
+  const next = "https://x.public.blob.vercel-storage.com/catalog/B01/photo-2b.jpg";
+  await withRemotePhoto(redirectAware(next), async ({ call, fetchedUrls, lastInit }) => {
+    const res = await call("photo-2.jpg");
+    assert.equal(res.status, 200);
+    assert.equal(Buffer.from(await res.arrayBuffer()).equals(REMOTE_JPEG), true);
     assert.equal(res.headers.get("content-type"), "image/jpeg");
+    assert.deepEqual(fetchedUrls(), [REMOTE_SRC, next]);
+    assert.equal(lastInit()?.redirect, "manual");
   });
 });

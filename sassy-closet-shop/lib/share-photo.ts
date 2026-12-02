@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { declaredRasterImageType, fetchAllowedRemoteImage, remoteImageAllowed } from "@/lib/image-hosts";
 
 const SHARE_PHOTO_TIMEOUT_MS = 3000;
 const SHARE_PHOTO_MAX_BYTES = 7_000_000;
@@ -130,12 +131,19 @@ export async function loadSharePhoto(
     if (isSelfHostedUrl(url, options.requestUrl)) {
       return await readLocal(`${url.pathname}${url.search}`);
     }
+    if (!remoteImageAllowed(url.href)) {
+      return null;
+    }
     const fetchImpl = options.fetchImpl ?? fetch;
-    const response = await fetchImpl(url, {
-      redirect: "follow",
-      signal: AbortSignal.timeout(SHARE_PHOTO_TIMEOUT_MS),
-    });
-    if (!response.ok) {
+    const response = await fetchAllowedRemoteImage(
+      url.href,
+      { signal: AbortSignal.timeout(SHARE_PHOTO_TIMEOUT_MS) },
+      fetchImpl,
+    );
+    if (!response || !response.ok) {
+      return null;
+    }
+    if (!declaredRasterImageType(response.headers.get("content-type"))) {
       return null;
     }
     const length = Number(response.headers.get("content-length") ?? "");
