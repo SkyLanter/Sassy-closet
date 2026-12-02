@@ -2,7 +2,7 @@ import { categoryFromSlug } from "@/lib/categories";
 import { renderShareCard } from "@/lib/og-card";
 import { coverSrc } from "@/lib/product-media";
 import { getProductsByType } from "@/lib/products";
-import { categoryShareCardFields, homeShareCardFields } from "@/lib/share-card";
+import { categoryShareCardFields } from "@/lib/share-card";
 import { loadSharePhoto } from "@/lib/share-photo";
 
 export const runtime = "nodejs";
@@ -32,6 +32,12 @@ export async function GET(
     });
   } catch (error) {
     console.error("share category card failed", error instanceof Error ? error.message : "error");
-    return renderShareCard({ ...homeShareCardFields(), photo: null });
+    return new Response(null, {
+      status: 503,
+      headers: {
+        "Cache-Control": "no-store",
+        "Retry-After": "300",
+      },
+    });
   }
 }
