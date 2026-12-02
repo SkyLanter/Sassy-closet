@@ -8,6 +8,8 @@ export const HERO_B_HEADLINE_VN = "Xinh mỗi ngày.";
 export const HERO_B_HEADLINE_EN = "Pretty, every day.";
 export const HERO_B_CTA_VN = "Xem tủ đồ";
 export const HERO_B_CTA_EN = "Shop the closet";
+/** Exact CTA text as rendered and read aloud. */
+export const HERO_B_CTA_TEXT = `${HERO_B_CTA_VN} · ${HERO_B_CTA_EN}`;
 /** Looks section id in featured-board.tsx. */
 export const HERO_B_LOOKS_ANCHOR = "#featured-collection";
 

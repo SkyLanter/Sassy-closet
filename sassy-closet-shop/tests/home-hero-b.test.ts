@@ -2,9 +2,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { HeroBCta } from "../components/hero-b-cta";
 import { HERO_B_EXCLUDED, HERO_B_MAX, HERO_B_PREFERRED, heroBCovers, type HeroBSource } from "../components/hero-b-covers";
 import {
   HERO_B_CTA_EN,
+  HERO_B_CTA_TEXT,
   HERO_B_CTA_VN,
   HERO_B_HEADLINE_EN,
   HERO_B_HEADLINE_VN,
@@ -176,6 +180,18 @@ test("hero B copy is one headline and one CTA to the looks anchor", () => {
   assert.equal(`${HERO_B_CTA_VN} · ${HERO_B_CTA_EN}`, "Xem tủ đồ · Shop the closet");
   assert.equal(HERO_B_LOOKS_ANCHOR, "#featured-collection");
   assert.ok(read("components/featured-board.tsx").includes('id="featured-collection"'));
+});
+
+test("hero B CTA renders and names exactly 'Xem tủ đồ · Shop the closet'", () => {
+  const html = renderToStaticMarkup(createElement(HeroBCta));
+  const text = html.replace(/<!--.*?-->/g, "").replace(/<[^>]+>/g, "");
+  assert.equal(text, "Xem tủ đồ · Shop the closet");
+  assert.equal(text, HERO_B_CTA_TEXT);
+  assert.ok(text.includes("đồ · Shop"), "visible single spaces on both sides of the dot");
+  assert.ok(!html.includes("aria-hidden"), "separator must not be aria-hidden");
+  assert.ok(html.includes('<span lang="vi">Xem tủ đồ</span> · <span lang="en">Shop the closet</span>'));
+  assert.ok(html.includes('href="#featured-collection"'));
+  assert.ok(read("components/hero-b-showcase.tsx").includes("<HeroBCta />"));
 });
 
 test("hero B markup shows no prices, product names, or extra copy", () => {

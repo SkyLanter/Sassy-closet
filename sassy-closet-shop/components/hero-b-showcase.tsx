@@ -3,13 +3,11 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FocusEvent } from "react";
+import { HeroBCta } from "@/components/hero-b-cta";
 import {
-  HERO_B_CTA_EN,
-  HERO_B_CTA_VN,
   HERO_B_HEADLINE_EN,
   HERO_B_HEADLINE_VN,
   HERO_B_INTERVAL_MS,
-  HERO_B_LOOKS_ANCHOR,
   heroBAutoRotates,
   heroBIndexLabel,
   heroBLiveMode,
@@ -108,9 +106,18 @@ export function HeroShowcaseClient({ covers }: { covers: HeroBCover[] }) {
     [failed, index, mount, ready, warmAfter],
   );
 
+  // A timer-driven slide that finishes loading after hover/focus/pause must not swap in.
+  const rotatingRef = useRef(rotating);
+  const autoPendingRef = useRef(false);
+  useEffect(() => {
+    rotatingRef.current = rotating;
+  }, [rotating]);
+
   const onLayerLoad = (slide: number) => {
     setReady((list) => (list.includes(slide) ? list : [...list, slide]));
-    if (pending === slide) {
+    if (pending === slide && autoPendingRef.current && !rotatingRef.current) {
+      setPending(null);
+    } else if (pending === slide) {
       setPending(null);
       setIndex(slide);
       warmAfter(slide);
@@ -140,7 +147,10 @@ export function HeroShowcaseClient({ covers }: { covers: HeroBCover[] }) {
     if (next === index) {
       return;
     }
-    const timer = window.setTimeout(() => goToRef.current(next), HERO_B_INTERVAL_MS);
+    const timer = window.setTimeout(() => {
+      autoPendingRef.current = true;
+      goToRef.current(next);
+    }, HERO_B_INTERVAL_MS);
     return () => window.clearTimeout(timer);
   }, [count, failed, index, rotating]);
 
@@ -173,11 +183,7 @@ export function HeroShowcaseClient({ covers }: { covers: HeroBCover[] }) {
               {HERO_B_HEADLINE_EN}
             </span>
           </h2>
-          <a href={HERO_B_LOOKS_ANCHOR} className="hero-b-cta touch-manipulation">
-            <span lang="vi">{HERO_B_CTA_VN}</span>
-            <span aria-hidden="true"> · </span>
-            <span lang="en">{HERO_B_CTA_EN}</span>
-          </a>
+          <HeroBCta />
         </div>
 
         {current ? (
@@ -236,7 +242,10 @@ export function HeroShowcaseClient({ covers }: { covers: HeroBCover[] }) {
                       data-active={slide === index}
                       aria-current={slide === index ? "true" : undefined}
                       aria-label={`Ảnh ${slide + 1} · Photo ${slide + 1}`}
-                      onClick={() => goTo(slide)}
+                      onClick={() => {
+                        autoPendingRef.current = false;
+                        goTo(slide);
+                      }}
                     >
                       <span aria-hidden="true" className="hero-b-step-line" />
                     </button>
