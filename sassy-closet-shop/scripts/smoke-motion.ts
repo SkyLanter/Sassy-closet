@@ -899,7 +899,7 @@ if (!loading.includes("liquid-glass-rim") || !loading.includes("bg-gold/45")) {
   fail("Loading tiles must preview look-card glass rim and gold hairline");
 }
 const home = read("app/(shop)/(browse)/page.tsx");
-const heroAt = home.indexOf("<HeroEditorial");
+const heroAt = home.indexOf("<HeroShowcase");
 const waveAt = home.indexOf("<ContentWaveHost");
 if (heroAt < 0 || waveAt < 0 || heroAt > waveAt) {
   fail("Shop content must sit below the hero");
@@ -1109,6 +1109,31 @@ if (!desc.includes('translate="no"')) {
 }
 if (!options.includes('data-testid="viewing-color" lang="vi"')) {
   fail("Viewing-color live region must stay marked Vietnamese");
+}
+{
+  const heroB = read("components/hero-b-showcase.tsx");
+  const heroBCss = read("app/globals.css");
+  if (!home.includes("committedQuery ? null : <HeroShowcase products={products} />")) {
+    fail("Home hero B must hide under a committed search");
+  }
+  if (!heroBCss.includes("aspect-ratio: 4 / 5") || !/\.hero-b-slides,\s*\.hero-b-slide \{\s*position: absolute;/.test(heroBCss)) {
+    fail("Hero B frame must reserve 4:5 in CSS and stack slides absolutely");
+  }
+  if (!/\.hero-b-slide \{\s*opacity: 0;\s*transition: opacity 300ms/.test(heroBCss)) {
+    fail("Hero B cross-fade must stay a 300ms opacity transition");
+  }
+  if (!/@media \(prefers-reduced-motion: reduce\) \{[^}]*\.hero-b-slide,/.test(heroBCss)) {
+    fail("Hero B must drop its fade under reduced motion");
+  }
+  if (!heroB.includes('preload={slide === 0}') || !heroB.includes('fetchPriority={slide === 0 ? "high" : "low"}') || !heroB.includes("sizes={FRAME_SIZES}")) {
+    fail("Hero B first frame must preload at high priority with sizes");
+  }
+  if (!heroB.includes("aria-pressed={userPaused}") || !heroB.includes("aria-live={heroBLiveMode(rotating)}")) {
+    fail("Hero B must expose a pressed pause toggle and an off/polite live region");
+  }
+  if (heroB.includes("/editorial/") || heroB.includes("priceUsd") || heroB.includes("titleEn")) {
+    fail("Hero B must not show editorial art, prices, or product names");
+  }
 }
 const hero = read("components/hero-mesh.tsx");
 if (!hero.includes('href="/m/D02"') || !hero.includes('aria-label="Sassy Closet · Đầm trắng WITHMIN · White WITHMIN dress"') || hero.includes("tracking-[0.32em]")) {

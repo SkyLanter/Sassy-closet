@@ -1878,3 +1878,227 @@ button[aria-checked="true"] > .sc-chip-face {
     backdrop-filter: blur(var(--glass-blur-bar)) saturate(var(--glass-sat));
   }
 }
+
+/* Home hero B: one reserved 4:5 showcase frame, a slim index rail, one headline + CTA.
+   Box sizes are fixed in CSS before JS runs; slides stack absolutely and only fade. */
+.hero-b {
+  background-color: var(--paper);
+  padding-top: 1rem;
+  padding-bottom: 1.75rem;
+}
+
+.hero-b-inner {
+  display: grid;
+  grid-template-areas:
+    "copy"
+    "stage";
+  row-gap: 1.25rem;
+  max-width: 72rem;
+  margin: 0 auto;
+}
+
+.hero-b-copy {
+  grid-area: copy;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.hero-b-title {
+  margin: 0;
+  color: var(--ink);
+  font-size: clamp(2.6rem, 11vw, 3.5rem);
+  font-weight: 500;
+  line-height: 0.95;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.hero-b-title-vi,
+.hero-b-title-en {
+  display: block;
+}
+
+.hero-b-title-en {
+  margin-top: 0.4em;
+  color: var(--gold-ink);
+  font-size: 0.42em;
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+}
+
+.hero-b-cta {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 1.25rem;
+  border-radius: 999px;
+  background-color: var(--sc-cta);
+  color: var(--paper);
+  font-size: 0.875rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  text-decoration: none;
+  transition: background-color 200ms var(--sc-ease);
+}
+
+@media (hover: hover) {
+  .hero-b-cta:hover {
+    background-color: var(--gold-ink);
+  }
+}
+
+.hero-b-stage {
+  grid-area: stage;
+  width: 100%;
+  max-width: 36rem;
+}
+
+.hero-b-frame {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  border-radius: var(--sc-photo-radius);
+  background-color: var(--blush);
+}
+
+.hero-b-slides,
+.hero-b-slide {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.hero-b-slide {
+  opacity: 0;
+  transition: opacity 300ms var(--sc-ease);
+}
+
+.hero-b-slide[data-active="true"] {
+  opacity: 1;
+}
+
+.hero-b-photo {
+  object-fit: cover;
+  object-position: center;
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+}
+
+.hero-b-rail {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  height: 2.75rem;
+  margin-top: 0.5rem;
+}
+
+.hero-b-index {
+  min-width: 3.75rem;
+  color: var(--muted);
+  font-family: var(--font-cormorant), ui-serif, Georgia, serif;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+}
+
+.hero-b-steps {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.hero-b-step {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  min-width: 2.75rem;
+  height: 2.75rem;
+  padding: 0 0.25rem;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.hero-b-step-line {
+  display: block;
+  width: 100%;
+  height: 2px;
+  /* Full-strength muted keeps the idle hairline at >=3:1 on paper (non-text contrast). */
+  background-color: var(--muted);
+  transition:
+    transform 200ms var(--sc-ease),
+    background-color 200ms var(--sc-ease);
+}
+
+/* Active hairline: ink and twice as thick (transform only, so the rail never resizes). */
+.hero-b-step[data-active="true"] .hero-b-step-line {
+  background-color: var(--ink);
+  transform: scaleY(2);
+}
+
+.hero-b-pause {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  transition: background-color 150ms var(--sc-ease);
+}
+
+.hero-b-pause[aria-pressed="true"] {
+  background-color: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+
+@media (min-width: 768px) {
+  .hero-b {
+    padding-top: 2rem;
+    padding-bottom: 2.5rem;
+  }
+
+  .hero-b-inner {
+    grid-template-areas: "stage copy";
+    grid-template-columns: minmax(0, 22rem) minmax(0, 1fr);
+    column-gap: 3rem;
+    align-items: end;
+  }
+
+  .hero-b-copy {
+    padding-bottom: 3.25rem;
+  }
+
+  .hero-b-title {
+    font-size: clamp(3.5rem, 7vw, 5.25rem);
+  }
+}
+
+@media (min-width: 1024px) {
+  .hero-b-inner {
+    grid-template-columns: minmax(0, 30rem) minmax(0, 1fr);
+    column-gap: 4.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-b-slide,
+  .hero-b-step-line,
+  .hero-b-cta,
+  .hero-b-pause {
+    transition: none;
+  }
+
+  .hero-b-pause {
+    display: none;
+  }
+}
