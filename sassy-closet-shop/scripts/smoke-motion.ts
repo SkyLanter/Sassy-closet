@@ -1190,6 +1190,15 @@ if (!hero.includes("motion-safe:transition-opacity motion-safe:duration-150")) {
 if (!heroCollage.includes("transition-opacity duration-700 ease-out")) {
   fail("Hero cover crossfade must be a 700ms opacity ease");
 }
+if (!heroCollage.includes("data-hero-ma-label") || !heroCollage.includes("{current.ma}") || !heroCovers.includes("`Xem ${tile.ma} · ")) {
+  fail("Hero tiles must label the shown mã and name it first");
+}
+if (/\$(?!\{)/.test(`${hero}\n${heroCollage}`) || `${hero}\n${heroCollage}`.includes("priceUsd") || `${hero}\n${heroCollage}`.includes("Giá")) {
+  fail("Hero must not show prices");
+}
+if (heroCollage.includes("onMouseEnter") || !heroCollage.includes('pointerType === "mouse"')) {
+  fail("Hero hover pause must be mouse-only so touch Play resumes");
+}
 if (cta.includes("-bottom-0.5")) {
   fail("Message gold hairline must sit inside the CTA, not clipped below it");
 }

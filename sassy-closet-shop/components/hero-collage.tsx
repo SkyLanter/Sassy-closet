@@ -3,29 +3,23 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import type { HeroTile } from "@/components/hero-covers";
+import {
+  heroTileHref,
+  heroTileName,
+  shownHeroTile,
+  type HeroLaneTile,
+  type HeroTile,
+} from "@/components/hero-covers";
 
 const HERO_ROTATE_MS = 5000;
 const TILE_ORDER = [1, 2, 0] as const;
 const LARGE_SIZES = "(max-width: 1023px) 56vw, 400px";
 const SMALL_SIZES = "(max-width: 1023px) 38vw, 300px";
 
-type Overlay = HeroTile & { armed: boolean; loaded: boolean };
+type Overlay = HeroLaneTile;
 type Lanes = readonly [readonly Overlay[], readonly Overlay[], readonly Overlay[]];
 
 const EMPTY_LANES: Lanes = [[], [], []];
-
-function label(tile: HeroTile): string {
-  return `Sassy Closet · ${tile.titleVn} · ${tile.titleEn}`;
-}
-
-function shownTile(starter: HeroTile, lane: readonly Overlay[]): HeroTile {
-  const incoming = [...lane].reverse().find((overlay) => overlay.armed && overlay.loaded);
-  if (!incoming) {
-    return starter;
-  }
-  return { ma: incoming.ma, src: incoming.src, titleVn: incoming.titleVn, titleEn: incoming.titleEn };
-}
 
 function PauseGlyph() {
   return (
@@ -58,7 +52,7 @@ export function HeroCollage({
   const [hover, setHover] = useState(false);
   const [focusWithin, setFocusWithin] = useState(false);
   const [userPaused, setUserPaused] = useState(false);
-  const shown = starters.map((starter, index) => shownTile(starter, lanes[index])) as [
+  const shown = starters.map((starter, index) => shownHeroTile(starter, lanes[index])) as [
     HeroTile,
     HeroTile,
     HeroTile,
@@ -177,9 +171,16 @@ export function HeroCollage({
       className="relative grid h-[300px] grid-cols-[1.35fr_1fr] grid-rows-2 gap-2 lg:col-span-7 lg:h-[540px] lg:gap-3"
       data-hero-collage
       data-hero-rotating={rotating ? "true" : "false"}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
-      onFocusCapture={() => setFocusWithin(true)}
+      onPointerEnter={(event) => {
+        if (event.pointerType === "mouse") {
+          setHover(true);
+        }
+      }}
+      onPointerLeave={() => setHover(false)}
+      onFocusCapture={(event) => {
+        const target = event.target;
+        setFocusWithin(target instanceof Element && target.closest("[data-hero-tile]") !== null);
+      }}
       onBlurCapture={(event) => {
         const next = event.relatedTarget;
         if (!(next instanceof Node) || !event.currentTarget.contains(next)) {
@@ -193,8 +194,8 @@ export function HeroCollage({
         return (
           <Link
             key={starter.ma}
-            href={`/m/${current.ma}`}
-            aria-label={label(current)}
+            href={heroTileHref(current)}
+            aria-label={heroTileName(current)}
             data-hero-tile={index}
             data-hero-ma={current.ma}
             className={`group relative block overflow-hidden rounded-[var(--sc-photo-radius)] bg-blush touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--gold-deep)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--paper)]${large ? " row-span-2" : ""}`}
@@ -265,6 +266,13 @@ export function HeroCollage({
                 />
               </span>
             ))}
+            <span
+              aria-hidden="true"
+              data-hero-ma-label
+              className="pointer-events-none absolute left-2 top-2 z-[1] rounded-full bg-paper/90 px-2 py-0.5 font-sans text-[0.6875rem] font-medium leading-4 tracking-[0.06em] text-ink"
+            >
+              {current.ma}
+            </span>
           </Link>
         );
       })}
@@ -274,7 +282,12 @@ export function HeroCollage({
           className="absolute bottom-2 right-2 z-10 inline-flex h-8 w-8 touch-manipulation items-center justify-center rounded-full bg-paper/90 text-ink before:absolute before:-inset-1.5 before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--gold-deep)]"
           aria-label="Tạm dừng ảnh · Pause photos"
           aria-pressed={userPaused}
-          onClick={() => setUserPaused((value) => !value)}
+          onClick={() => {
+            if (userPaused) {
+              setHover(false);
+            }
+            setUserPaused(!userPaused);
+          }}
         >
           {userPaused ? <PlayGlyph /> : <PauseGlyph />}
         </button>

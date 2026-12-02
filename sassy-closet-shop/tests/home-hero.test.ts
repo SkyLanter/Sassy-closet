@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { buildHeroCovers, HERO_APPAREL_TYPES } from "../components/hero-covers";
+import {
+  buildHeroCovers,
+  HERO_APPAREL_TYPES,
+  heroTileHref,
+  heroTileName,
+  shownHeroTile,
+} from "../components/hero-covers";
 import { parseCatalogDocument } from "../lib/product-parse";
 import { shopVisibleLooks } from "../lib/site-settings";
 import type { Product } from "../lib/types";
@@ -130,4 +136,56 @@ test("the hero paper rule stays and the grid override is gone", () => {
   const css = read("app/globals.css");
   assert.equal(css.includes(".hero-editorial .grid"), false);
   assert.match(css, /\.hero-editorial \{/);
+});
+
+test("each tile shows its mã label, links to /m/<mã>, and names the mã first as it rotates", () => {
+  const { starters, pool } = buildHeroCovers(shopVisibleLooks(seedProducts()));
+  assert.ok(starters);
+  const poolMas = new Set(pool.map((tile) => tile.ma));
+  const held = heldIncomplete();
+  for (const starter of starters) {
+    const shown = shownHeroTile(starter, []);
+    assert.equal(shown.ma, starter.ma);
+    assert.equal(heroTileHref(shown), `/m/${starter.ma}`);
+    assert.ok(heroTileName(shown).startsWith(`Xem ${starter.ma} · `));
+  }
+  const incoming = pool.find((tile) => !starters.some((starter) => starter.ma === tile.ma));
+  assert.ok(incoming);
+  const queued = shownHeroTile(starters[1], [{ ...incoming, armed: true, loaded: false }]);
+  assert.equal(queued.ma, starters[1].ma);
+  const swapped = shownHeroTile(starters[1], [{ ...incoming, armed: true, loaded: true }]);
+  assert.equal(swapped.ma, incoming.ma);
+  assert.equal(heroTileHref(swapped), `/m/${incoming.ma}`);
+  assert.equal(heroTileName(swapped), `Xem ${incoming.ma} · ${incoming.titleVn} · ${incoming.titleEn}`);
+  assert.equal(poolMas.has(swapped.ma), true);
+  assert.equal(held.has(swapped.ma), false);
+
+  const collage = read("components/hero-collage.tsx");
+  assert.match(collage, /href=\{heroTileHref\(current\)\}/);
+  assert.match(collage, /aria-label=\{heroTileName\(current\)\}/);
+  assert.match(collage, /data-hero-ma=\{current\.ma\}/);
+  assert.match(collage, /const current = shown\[index\];/);
+  assert.match(collage, /data-hero-ma-label[\s\S]*?>\s*\{current\.ma\}\s*<\/span>/);
+  assert.match(collage, /data-hero-ma-label[\s\S]*?className="pointer-events-none absolute /);
+  // The label is outside the reduced-motion / rotation gate, so static tiles show it too.
+  const labelAt = collage.indexOf("data-hero-ma-label");
+  assert.ok(labelAt > collage.indexOf("starters.map(") && labelAt < collage.indexOf("</Link>"));
+});
+
+test("the hero renders no price text", () => {
+  for (const file of ["components/hero-collage.tsx", "components/hero-mesh.tsx"]) {
+    const source = read(file);
+    assert.equal(/\$(?!\{)/.test(source), false, `${file} has a bare $`);
+    assert.equal(source.includes("priceUsd"), false, `${file} reads priceUsd`);
+    assert.equal(source.includes("Giá"), false, `${file} says Giá`);
+    assert.equal(/formatPrice|toFixed|USD/.test(source), false, `${file} formats a price`);
+  }
+});
+
+test("play resumes on touch: hover counts only for a mouse and the pause button's focus does not pause", () => {
+  const collage = read("components/hero-collage.tsx");
+  assert.equal(collage.includes("onMouseEnter"), false);
+  assert.match(collage, /onPointerEnter=\{\(event\) => \{\s*if \(event\.pointerType === "mouse"\)/);
+  assert.match(collage, /closest\("\[data-hero-tile\]"\)/);
+  assert.match(collage, /visibilitychange/);
 });

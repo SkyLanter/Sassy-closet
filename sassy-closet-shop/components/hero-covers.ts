@@ -145,3 +145,25 @@ export function buildHeroCovers(products: readonly HeroCoverSource[]): {
   const rest = ordered.filter((product) => !used.has(product.ma)).map(toTile);
   return { starters, pool: [...starters, ...rest].slice(0, HERO_POOL_MAX) };
 }
+
+/** A cover queued on one tile; it shows once it is both armed and loaded. */
+export type HeroLaneTile = HeroTile & { armed: boolean; loaded: boolean };
+
+/** The cover a tile is showing: the newest armed+loaded overlay, else the starter. */
+export function shownHeroTile(starter: HeroTile, lane: readonly HeroLaneTile[]): HeroTile {
+  const incoming = [...lane].reverse().find((overlay) => overlay.armed && overlay.loaded);
+  if (!incoming) {
+    return starter;
+  }
+  return { ma: incoming.ma, src: incoming.src, titleVn: incoming.titleVn, titleEn: incoming.titleEn };
+}
+
+/** Product page for the shown tile. Only pool mãs reach a tile, so held mãs never link. */
+export function heroTileHref(tile: HeroTile): string {
+  return `/m/${tile.ma}`;
+}
+
+/** Accessible tile name: mã first, then the bilingual title. */
+export function heroTileName(tile: HeroTile): string {
+  return `Xem ${tile.ma} · ${tile.titleVn} · ${tile.titleEn}`;
+}
