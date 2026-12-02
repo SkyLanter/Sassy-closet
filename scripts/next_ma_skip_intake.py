@@ -22,6 +22,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from held_policy import norm_ma
+from retired_ma import retired_sources
 
 MAX_NUMBER = 999
 ROOT = Path(__file__).resolve().parents[1]
@@ -65,7 +66,7 @@ def next_code(
     intake_codes = {_parse_ma(code, "intake") for code in intake}
     unpublished = {code for code in intake_codes if code not in catalog_codes}
     used = _numbers(kind, catalog_codes)
-    blocked = _numbers(kind, held_codes | unpublished)
+    blocked = _numbers(kind, held_codes | unpublished | set(retired_sources()))
     number = max(used, default=0) + 1
     while number in used or number in blocked:
         number += 1

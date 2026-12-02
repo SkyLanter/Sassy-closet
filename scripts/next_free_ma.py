@@ -19,6 +19,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from held_policy import norm_ma
+from retired_ma import retired_sources
 
 MAX_NUMBER = 999
 
@@ -41,7 +42,7 @@ def next_code(letter: str, taken: Iterable[str], held: Iterable[str]) -> str:
     """Next free mã for one letter. Held numbers are not chosen."""
     kind = _letter(letter)
     used = _numbers(kind, taken)
-    blocked = _numbers(kind, held)
+    blocked = _numbers(kind, list(held) + list(retired_sources()))
     number = max(used, default=0) + 1
     while number in used or number in blocked:
         number += 1

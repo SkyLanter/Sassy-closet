@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { isKindCode, kindLabel, sizeOptionsLine } from "./kinds";
 import { notifyIntakeDatasetSyncWebhook } from "./intakeDatasetSyncWebhook";
-import { formatMa, maExists, nextMa, normalizeMa, parseHubMa } from "./mint";
+import { formatMa, isRetiredMa, maExists, nextMa, normalizeMa, parseHubMa } from "./mint";
 import { mintBlock, publishBlock } from "./publish-guard";
 import { normalizeSourceLink } from "./source-link";
 import { sanitizeOnHandRows } from "./on-hand";
@@ -373,6 +373,9 @@ function resolveSaveMa(input: {
   const parsed = parseHubMa(raw);
   if (parsed) {
     const formatted = formatMa(parsed.kind, parsed.n);
+    if (isRetiredMa(formatted) && (!input.existing || normalizeMa(input.existing.ma) !== formatted)) {
+      throw Object.assign(new Error(`Không lưu ${formatted} (retired).`), { status: 409 });
+    }
     const blocked = publishBlock({ action: input.existing ? "update" : "create", ma: formatted });
     if (blocked) {
       throw Object.assign(new Error(`Không lưu ${formatted} (${blocked}).`), { status: 409 });

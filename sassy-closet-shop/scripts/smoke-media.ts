@@ -326,7 +326,7 @@ const localCovers = overlayCleanedExtraCovers({
   siteId: "sassy-closet-shop",
   products: [
     {
-      ma: "A16",
+      ma: "V06",
       images: [
         {
           src: "https://efsi0jejsfy7j058.public.blob.vercel-storage.com/sassy-closet-shop/products/A16/cover.jpg",
@@ -351,11 +351,11 @@ const localCovers = overlayCleanedExtraCovers({
     },
   ],
 } as CatalogDocument);
-const a16Cover = localCovers.products.find((product) => product.ma === "A16")?.images[0];
+const v06Cover = localCovers.products.find((product) => product.ma === "V06")?.images[0];
 const d04Cover = localCovers.products.find((product) => product.ma === "D04")?.images[0];
 const b03Cover = localCovers.products.find((product) => product.ma === "B03")?.images[0];
-if (a16Cover?.src !== "/products/A16/cover.jpg" || a16Cover.colorId !== null || a16Cover.order !== 1) {
-  fail("A16 blob cover must become the local cleaned file, and only the src");
+if (v06Cover?.src !== "/products/A16/cover.jpg" || v06Cover.colorId !== null || v06Cover.order !== 1) {
+  fail("V06 blob cover must become the local cleaned file at /products/A16/cover.jpg, and only the src");
 }
 if (d04Cover?.src !== "/products/D04/cover.jpg" || d04Cover.colorId !== "cwhited04look") {
   fail("D04 blob cover must become the local cleaned file");

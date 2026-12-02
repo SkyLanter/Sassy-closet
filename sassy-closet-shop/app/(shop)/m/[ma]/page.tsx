@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { ContentWaveHost, ContentWaveLooks } from "@/components/content-wave";
 import { HScrollCue } from "@/components/h-scroll-cue";
 import { ProductLook } from "@/components/product-look";
@@ -9,8 +9,11 @@ import { categoryAriaLabel, categoryCopy } from "@/lib/categories";
 import { lookCountLabel } from "@/lib/look-count";
 import { KNOWN_SEED_MAS } from "@/lib/catalog-contract";
 import { catalogShaOf } from "@/lib/catalog-sha";
-import { getCatalogDocument, getProduct, getProductsByType } from "@/lib/products";
+import { decideMaRoute } from "@/lib/ma-url";
+import { findShopProduct, getCatalogDocument, getProductsByType } from "@/lib/products";
 import { productJsonLd, productSeo } from "@/lib/seo";
+import { shopVisibleLooks } from "@/lib/site-settings";
+import type { ShopLook } from "@/lib/shop-look";
 
 export const dynamic = "force-dynamic";
 export const dynamicParams = true;
@@ -20,18 +23,30 @@ export function generateStaticParams() {
   return KNOWN_SEED_MAS.map((ma) => ({ ma }));
 }
 
+async function loadProduct(ma: string): Promise<{ product: ShopLook; version: string }> {
+  const document = await getCatalogDocument();
+  const decision = decideMaRoute(
+    `/m/${ma}`,
+    document.products.map((item) => item.ma),
+  );
+  if (decision?.kind === "redirect") {
+    permanentRedirect(decision.location);
+  }
+  const product = findShopProduct(shopVisibleLooks(document.products), ma);
+  if (!product) {
+    notFound();
+  }
+  const version = document.updatedAt?.trim() || catalogShaOf(document);
+  return { product, version };
+}
+
 export async function generateMetadata({
   params,
 }: {
   params: Promise<{ ma: string }>;
 }): Promise<Metadata> {
   const { ma } = await params;
-  const product = await getProduct(ma);
-  if (!product) {
-    notFound();
-  }
-  const document = await getCatalogDocument();
-  const version = document.updatedAt?.trim() || catalogShaOf(document);
+  const { product, version } = await loadProduct(ma);
   return productSeo(product, version);
 }
 
@@ -41,10 +56,7 @@ export default async function ProductPage({
   params: Promise<{ ma: string }>;
 }) {
   const { ma } = await params;
-  const product = await getProduct(ma);
-  if (!product) {
-    notFound();
-  }
+  const { product } = await loadProduct(ma);
 
   const type = categoryCopy(product.type);
   const related = (await getProductsByType(product.type)).filter((item) => item.ma !== product.ma);

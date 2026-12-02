@@ -41,22 +41,26 @@ function holdFields() {
   };
 }
 
-test("source: smoke:matrix Add, Save, the live extra, and the no-link check use A16", () => {
-  assert.match(SMOKE, /added\.ma !== "A16"/);
-  assert.match(SMOKE, /saveProductInCatalog\(added\.products, "A16"/);
-  assert.match(SMOKE, /product\.ma === "A16"/);
-  assert.match(SMOKE, /A16 must not get an invented staff link/);
+test("source: smoke:matrix Add, Save, the live extra, and the no-link check use V06 and A30", () => {
+  assert.match(SMOKE, /added\.ma !== "A30"/);
+  assert.match(SMOKE, /saveProductInCatalog\(added\.products, "A30"/);
+  assert.match(SMOKE, /product\.ma === "V06"/);
+  assert.match(SMOKE, /V06 must not get an invented staff link/);
   assert.match(SMOKE, /matrix #32 apply ok \(Boss override: Add A03 \+ rename extras; enrich 10\)/);
+  assert.doesNotMatch(SMOKE, /added\.ma !== "A16"/);
   assert.doesNotMatch(SMOKE, /added\.ma !== "A03"/);
   assert.doesNotMatch(SMOKE, /Save A03 after Add/);
   assert.doesNotMatch(SMOKE, /live extra A03/);
+  assert.doesNotMatch(SMOKE, /live extra A16/);
 });
 
-test("source: smoke:matrix leftover extra is A99 renamed to A16, and A01 → A03 stays refused", () => {
+test("source: smoke:matrix leftover extra is A99 renamed to A30, A16 is refused, and A01 → A03 stays refused", () => {
   assert.match(SMOKE, /ma: "A99"/);
   assert.match(SMOKE, /sourceLink: null/);
-  assert.match(SMOKE, /renameProductInCatalog\(leftover, "A99", "A16"/);
+  assert.match(SMOKE, /renameProductInCatalog\(leftover, "A99", "A30"/);
+  assert.match(SMOKE, /Rename extra A99 → A16 must be refused/);
   assert.match(SMOKE, /renameProductInCatalog\(seed\.products, "A01", "A03"/);
+  assert.doesNotMatch(SMOKE, /rename extra A99 → A16 must work/);
   assert.doesNotMatch(SMOKE, /ma: "A04"/);
   assert.doesNotMatch(SMOKE, /rename extra A04/);
 });
@@ -70,22 +74,52 @@ test("source: smoke:matrix pins HUB_RUNTIME_COLOR_IDS, including P01 hoa and P04
   assert.doesNotMatch(SMOKE, /must stay Hold \/ Inbox for price/);
 });
 
-test("runtime: Add mints A16 with a null link and the new row is shop-visible", () => {
-  const added = addProductToCatalog(seed.products, "A", holdFields());
+function liveHighWater(): Product[] {
+  const a29: Product = {
+    ...seed.products[0]!,
+    ma: "A29",
+    type: "A",
+    titleEn: "Top",
+    titleVn: "Áo",
+    status: "hold",
+    priceUsd: null,
+    colors: [],
+    images: [],
+    sourceLink: null,
+  };
+  const v06: Product = {
+    ...seed.products[0]!,
+    ma: "V06",
+    type: "V",
+    titleEn: "Magazine ruffle petal skirt",
+    titleVn: "Chân váy tầng tạp chí Nhật",
+    status: "available",
+    priceUsd: 31,
+    colors: [],
+    images: [{ src: "/products/A16/cover.jpg", colorId: null, order: 1 }],
+    sourceLink: null,
+  };
+  return [...seed.products, a29, v06];
+}
+
+test("runtime: Add mints A30 with a null link and the new row is shop-visible", () => {
+  const added = addProductToCatalog(liveHighWater(), "A", holdFields());
   assert.equal(added.ok, true);
   if (!added.ok) {
     return;
   }
-  assert.equal(added.ma, "A16");
-  const created = added.products.find((product) => product.ma === "A16");
+  assert.equal(added.ma, "A30");
+  const created = added.products.find((product) => product.ma === "A30");
   assert.equal(created?.sourceLink, null);
-  assert.equal(shopVisibleProducts(added.products).some((product) => product.ma === "A16"), true);
+  assert.equal(shopVisibleProducts(added.products).some((product) => product.ma === "A30"), true);
+  assert.equal(added.products.find((product) => product.ma === "V06")?.priceUsd, 31);
 });
 
-test("runtime: A04 is already a seed look, A99 renames to A16, and A01 → A03 is refused", () => {
+test("runtime: A04 is already a seed look, A99 renames to A30, A16 is refused, and A01 → A03 is refused", () => {
   assert.ok(seed.products.some((product) => product.ma === "A04"));
   assert.equal(seed.products.some((product) => product.ma === "A99"), false);
   assert.equal(seed.products.some((product) => product.ma === "A16"), false);
+  assert.equal(seed.products.some((product) => product.ma === "A30"), false);
   const leftover: Product[] = [
     ...seed.products,
     {
@@ -101,13 +135,18 @@ test("runtime: A04 is already a seed look, A99 renames to A16, and A01 → A03 i
       sourceLink: null,
     },
   ];
-  const renamed = renameProductInCatalog(leftover, "A99", "A16", {
+  const retired = renameProductInCatalog(leftover, "A99", "A16", {
+    ...holdFields(),
+    images: leftover[leftover.length - 1]!.images,
+  });
+  assert.equal(retired.ok, false);
+  const renamed = renameProductInCatalog(leftover, "A99", "A30", {
     ...holdFields(),
     images: leftover[leftover.length - 1]!.images,
   });
   assert.equal(renamed.ok, true);
   if (renamed.ok) {
-    assert.equal(renamed.ma, "A16");
+    assert.equal(renamed.ma, "A30");
   }
   const hubOff = renameProductInCatalog(seed.products, "A01", "A03", {
     ...holdFields(),
@@ -120,7 +159,7 @@ test("runtime: A04 is already a seed look, A99 renames to A16, and A01 → A03 i
 });
 
 test("runtime: merged hub colors match main, with P01 hoa and P04 kem leftover, and P02/P05 at 25", () => {
-  const added = addProductToCatalog(seed.products, "A", holdFields());
+  const added = addProductToCatalog(liveHighWater(), "A", holdFields());
   assert.equal(added.ok, true);
   if (!added.ok) {
     return;
@@ -143,5 +182,8 @@ test("runtime: merged hub colors match main, with P01 hoa and P04 kem leftover, 
     assert.equal(product?.status, "available");
     assert.equal(product?.priceUsd, 25);
   }
-  assert.equal(merged.products.find((product) => product.ma === "A16")?.sourceLink, null);
+  const skirt = merged.products.find((product) => product.ma === "V06");
+  assert.equal(skirt?.sourceLink, null);
+  assert.equal(skirt?.type, "V");
+  assert.equal(skirt?.priceUsd, 31);
 });

@@ -4,7 +4,7 @@
  */
 import type { KindCode } from "./kinds";
 import { isHeldIncompleteMa, NEVER_LIST_MAS } from "./held-incomplete";
-import { nextMa, normalizeMa } from "./mint";
+import { isRetiredMa, nextMa, normalizeMa } from "./mint";
 
 export type PublishAction = "create" | "update" | "mint" | "sync";
 
@@ -29,6 +29,8 @@ export function publishBlock(intent: PublishIntent): string | null {
   }
   if (NEVER_LIST.has(ma)) return "never-list";
   if (isHeldIncompleteMa(ma)) return "held";
+  // Same-mã edits stay open. Creating, minting, or syncing a retired source does not.
+  if (intent.action !== "update" && isRetiredMa(ma)) return "retired";
   if (ma === S06) {
     const currency = (intent.sellCurrency ?? "").trim().toUpperCase();
     if (currency === "CNY") return "s06-lock";
