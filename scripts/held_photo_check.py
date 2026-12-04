@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Read-only held-photo exposure check (report only).
 
-For every mã in data/held.json, collect photo URLs that reference it from
+For every mã in data/held.json (heldIncomplete and neverList), collect photo URLs from
 local catalog/product data and report which ones still answer HTTP 200.
 
 URL sources (all local files, any combination):
@@ -17,7 +17,9 @@ GET, PUT, DELETE or any write. Deleting exposed objects is Boss's call.
 
 Output JSON (schema held-photos/v1) is read by daily_shop_check.py
 (--held-photos) as section `held_photos`: WARN when any exposed, never FAIL.
-Exit: 0 none exposed, 1 some exposed, 2 usage/input error.
+daily_shop_check reads that JSON, not this process exit code.
+Exit: 0 none exposed, 1 some exposed, 2 usage/input error,
+3 every probe errored or the held list is empty.
 """
 from __future__ import annotations
 
@@ -31,25 +33,35 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
-from held_policy import norm_ma
+from held_policy import norm_ma, policy_from_mapping
 
 DEFAULT_BLOB = "https://efsi0jejsfy7j058.public.blob.vercel-storage.com"
 DEFAULT_PREFIX = "sassy-closet-shop/"
 SCHEMA = "held-photos/v1"
-MA_RE = re.compile(r"(?:^|/)products/([A-Z]\d{2})/|^([A-Z]\d{2})/")
+MA_RE = re.compile(r"(?:^|/)products/([A-Za-z]\d{2,3})/|^([A-Za-z]\d{2,3})/")
 
 
 def load_held(path: Path) -> list[str]:
-    d = json.loads(path.read_text(encoding="utf-8"))
-    held = d.get("heldIncomplete") if isinstance(d, dict) else None
-    if not isinstance(held, list):
-        raise ValueError(f"{path.name}: no heldIncomplete list")
-    return [c for c in (norm_ma(m) for m in held) if c]
+    """heldIncomplete, then neverList. A bare JSON list is normalised with norm_ma."""
+    return codes_from_payload(json.loads(path.read_text(encoding="utf-8")), path.name)
+
+
+def codes_from_payload(payload: object, source: str) -> list[str]:
+    """Policy object → held then never-list. Bare list → norm_ma, file order."""
+    if isinstance(payload, list):
+        return [c for c in (norm_ma(m) for m in payload) if c]
+    data = payload
+    if isinstance(payload, dict) and "neverList" not in payload and isinstance(payload.get("heldIncomplete"), list):
+        data = {**payload, "neverList": []}
+    policy = policy_from_mapping(data, source=source)
+    return list(policy.held) + [c for c in policy.never_list if c not in policy.held]
 
 
 def ma_of(path: str) -> str | None:
     m = MA_RE.search(path)
-    return (m.group(1) or m.group(2)) if m else None
+    if not m:
+        return None
+    return norm_ma(m.group(1) or m.group(2)) or None
 
 
 def paths_from_catalog(d: dict) -> list[str]:
@@ -79,7 +91,7 @@ def to_url(path: str, blob_base: str, prefix: str) -> str:
 def collect(held: list[str], sources: dict[str, list[str]], blob_base: str, prefix: str,
             probe_default: bool) -> dict[str, dict]:
     """Return {url: {"ma", "sources"}} for held mãs only."""
-    hs = set(held)
+    hs = {c for c in (norm_ma(m) for m in held) if c}
     urls: dict[str, dict] = {}
     for src, paths in sources.items():
         for p in paths:
@@ -88,7 +100,7 @@ def collect(held: list[str], sources: dict[str, list[str]], blob_base: str, pref
                 u = to_url(p, blob_base, prefix)
                 urls.setdefault(u, {"ma": ma, "sources": []})["sources"].append(src)
     if probe_default:
-        for ma in held:
+        for ma in hs:
             for f in ("cover.jpg", "photo-2.jpg"):
                 u = to_url(f"products/{ma}/{f}", blob_base, prefix)
                 urls.setdefault(u, {"ma": ma, "sources": []})["sources"].append("probe-default")
@@ -117,6 +129,18 @@ def check(urls: dict[str, dict], head=None, rate: float = 2.0, sleep=None) -> li
         rows.append({"ma": meta["ma"], "url": u, "sources": sorted(set(meta["sources"])),
                      "status": st, "exposed": st == 200})
     return rows
+
+
+def outcome_exit(held: list[str], rows: list[dict]) -> int:
+    """0 clean, 1 exposed, 3 every probe errored or the held list is empty."""
+    if any(r.get("exposed") for r in rows):
+        return 1
+    if rows and all(not isinstance(r.get("status"), int) for r in rows):
+        print(f"probe failed for all {len(rows)} URLs", file=sys.stderr)
+        return 3
+    if not held:
+        return 3
+    return 0
 
 
 def report(held: list[str], rows: list[dict]) -> dict:
@@ -166,7 +190,7 @@ def main(argv: list[str] | None = None) -> int:
         a.out_json.write_text(json.dumps(rep, indent=2) + "\n", encoding="utf-8")
     print(f"held {len(held)} · checked {rep['checked']} URLs · exposed {len(rep['exposed'])}"
           + (": " + ", ".join(e["url"].split("/products/", 1)[-1] for e in rep["exposed"]) if rep["exposed"] else ""))
-    return 1 if rep["exposed"] else 0
+    return outcome_exit(held, rows)
 
 
 if __name__ == "__main__":

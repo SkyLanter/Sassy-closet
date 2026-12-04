@@ -436,27 +436,58 @@ def drafts_lines(tgz=None):
 def build(qc, cost, digest, gaps, proposal, meta_ig, meta_fb, date, flips=None, held_order=None,
           meta_status=None, meta_source=None, freshness=None, decisions=None, decisions_rel=None, luxubu=None, drafts=None):
     L = [f"Sassy Closet daily summary {date} (DRAFT, not sent)", ""]
+    midnight_fail = False
     if qc:
-        c = qc.get("counts", {})
-        fails, warns = qc.get("fails") or [], warn_codes(qc.get("warns"))
-        overall = str(qc.get("overall", "?")).upper()
-        if overall not in {"PASS", "WARN", "FAIL"}:
-            overall = "UNKNOWN"
-        p2 = (qc.get("pass2") or {}).get("agrees")
-        s06 = (qc.get("s06") or {}).get("blob")
-        L.append(f"Midnight QC: {overall}, {len(fails)} fail(s), {len(warns)} warning(s)"
-                 + ("; second pass agreed." if p2 else "; second pass did not confirm."))
-        bits = []
-        if isinstance(c.get("live"), int):
-            bits.append(f"{c['live']} items live")
-        if isinstance(c.get("held"), int):
-            bits.append(f"{c['held']} held")
-        if isinstance(c.get("intake"), int):
-            bits.append(f"intake {c['intake']} rows, {c.get('new_since_oct21', 0) if isinstance(c.get('new_since_oct21', 0), int) else '?'} new")
-        if isinstance(s06, (int, float)):
-            bits.append(f"S06 ${s06:g}")
-        if bits:
-            L.append("Shop: " + ", ".join(bits) + ".")
+        # Legacy files carry counts/fails. Midnight QC writes overall plus sell/blob/held
+        # counts and does not record a fail list. Anything else is not a known summary.
+        legacy = "counts" in qc or "fails" in qc
+        midnight = (not legacy and "overall" in qc
+                    and any(k in qc for k in ("sellCount", "blobCount", "heldCount")))
+        if legacy:
+            c = qc.get("counts", {})
+            fails, warns = qc.get("fails") or [], warn_codes(qc.get("warns"))
+            overall = str(qc.get("overall", "?")).upper()
+            if overall not in {"PASS", "WARN", "FAIL"}:
+                overall = "UNKNOWN"
+            p2 = (qc.get("pass2") or {}).get("agrees")
+            s06 = (qc.get("s06") or {}).get("blob")
+            L.append(f"Midnight QC: {overall}, {len(fails)} fail(s), {len(warns)} warning(s)"
+                     + ("; second pass agreed." if p2 else "; second pass did not confirm."))
+            bits = []
+            if isinstance(c.get("live"), int):
+                bits.append(f"{c['live']} items live")
+            if isinstance(c.get("held"), int):
+                bits.append(f"{c['held']} held")
+            if isinstance(c.get("intake"), int):
+                bits.append(f"intake {c['intake']} rows, {c.get('new_since_oct21', 0) if isinstance(c.get('new_since_oct21', 0), int) else '?'} new")
+            if isinstance(s06, (int, float)):
+                bits.append(f"S06 ${s06:g}")
+            if bits:
+                L.append("Shop: " + ", ".join(bits) + ".")
+        elif midnight:
+            overall = str(qc.get("overall", "?")).upper()
+            if overall not in {"PASS", "WARN", "FAIL"}:
+                overall = "UNKNOWN"
+            midnight_fail = overall == "FAIL"
+            line = f"Midnight QC: {overall}"
+            if overall == "FAIL":
+                line += "; fail details in summary.json notes"
+            L.append(line + "; second pass not recorded.")
+            bits = []
+            sell, held, intake = qc.get("sellCount"), qc.get("heldCount"), qc.get("intakeCount")
+            s06 = qc.get("s06Usd")
+            if isinstance(sell, int) and not isinstance(sell, bool):
+                bits.append(f"{sell} items live")
+            if isinstance(held, int) and not isinstance(held, bool):
+                bits.append(f"{held} held")
+            if isinstance(intake, int) and not isinstance(intake, bool):
+                bits.append(f"intake {intake} rows")
+            if isinstance(s06, (int, float)) and not isinstance(s06, bool):
+                bits.append(f"S06 ${s06:g}")
+            if bits:
+                L.append("Shop: " + ", ".join(bits) + ".")
+        else:
+            L.append("Midnight QC: UNKNOWN (summary.json shape not recognized).")
     else:
         L.append("Midnight QC: not found for today.")
     if cost:
@@ -552,6 +583,8 @@ def build(qc, cost, digest, gaps, proposal, meta_ig, meta_fb, date, flips=None, 
             L.append(f"- No price suggestion possible yet (missing input): {', '.join(need)}"); n += 1
     if ig != "pass" or fb != "pass":
         L.append("- Meta sign-in/recheck for the side not at PASS"); n += 1
+    if midnight_fail:
+        L.append("- Midnight QC failed."); n += 1
     if n == 0:
         L.append("- Nothing.")
     if decisions is not False:
