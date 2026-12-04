@@ -3,7 +3,8 @@
 
 Reads only local snapshot files (no network):
   <root>/auto-list/state/live-catalog-latest.json  copy of the live Blob catalog (live count, prices)
-  <root>/auto-list/state/held.json                 held mã list (keys)
+  <root>/data/held.json                            preferred held source (heldIncomplete + neverList)
+  <root>/auto-list/state/held.json                 legacy held list, only when data/held.json is missing
   <root>/auto-list/state/last_check.json           last auto-list check (optional)
 
 Usage: python3 shop_health.py [--root /workspace/sassy-closet] [--s06-price 25]
@@ -12,8 +13,12 @@ Exit 1 if S06 != expected price, a held mã is in the live catalog, or a file is
 import argparse
 import json
 import sys
-from datetime import datetime, timezone
 from pathlib import Path
+
+_REPO_SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
+if (_REPO_SCRIPTS / "held_policy.py").is_file() and str(_REPO_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(_REPO_SCRIPTS))
+from held_policy import norm_ma, policy_from_mapping
 
 REL = {
     "catalog": "auto-list/state/live-catalog-latest.json",
@@ -30,11 +35,35 @@ def load(path):
         return None, str(e)
 
 
+def held_codes(root):
+    """Prefer data/held.json. Legacy auto-list keys only when that file is missing.
+
+    Returns (codes, source, error). source is "policy" or "legacy".
+    """
+    root = Path(root)
+    data_path = root / "data" / "held.json"
+    if data_path.is_file():
+        root_scripts = root / "scripts"
+        if (root_scripts / "held_policy.py").is_file() and str(root_scripts) not in sys.path:
+            sys.path.insert(0, str(root_scripts))
+        try:
+            policy = policy_from_mapping(json.loads(data_path.read_text(encoding="utf-8")), source=data_path.name)
+        except (OSError, ValueError) as e:
+            return None, None, str(e)
+        codes = list(policy.held) + [c for c in policy.never_list if c not in policy.held]
+        return codes, "policy", None
+    held, herr = load(root / REL["held"])
+    if held is None:
+        return None, None, herr
+    keys = list(held.keys()) if isinstance(held, dict) else list(held)
+    return keys, "legacy", None
+
+
 def build_report(root, s06_expected=25):
     root = Path(root)
     lines, problems = [], []
     cat, err = load(root / REL["catalog"])
-    held, herr = load(root / REL["held"])
+    codes, source, herr = held_codes(root)
     last, _ = load(root / REL["last_check"])
     lines.append("SHOP HEALTH (local snapshot, read-only, no network)")
     lines.append(f"root: {root}")
@@ -55,15 +84,20 @@ def build_report(root, s06_expected=25):
             lines.append(f"S06 price: ${price} ({'OK' if ok else 'EXPECTED $%s' % s06_expected})")
             if not ok:
                 problems.append(f"S06 is ${price}, expected ${s06_expected}")
-    if held is None:
+    if codes is None:
         problems.append(f"held list unreadable: {herr}")
     else:
-        keys = list(held.keys()) if isinstance(held, dict) else list(held)
-        lines.append(f"held count: {len(keys)}")
-        lines.append("held list: " + " ".join(keys))
-        leaked = [k for k in keys if k in live]
+        if source == "legacy":
+            lines.append("held source: legacy auto-list/state/held.json")
+        lines.append(f"held count: {len(codes)}")
+        lines.append("held list: " + " ".join(str(k) for k in codes))
+        if source == "policy":
+            live_norm = {norm_ma(k) for k in live}
+            leaked = [c for c in codes if norm_ma(c) in live_norm]
+        else:
+            leaked = [k for k in codes if k in live]
         if leaked:
-            problems.append("held mã in live catalog: " + " ".join(leaked))
+            problems.append("held mã in live catalog: " + " ".join(str(k) for k in leaked))
         else:
             lines.append("held in live catalog: none (OK)")
     if last:

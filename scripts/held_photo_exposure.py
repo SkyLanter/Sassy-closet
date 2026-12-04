@@ -9,7 +9,8 @@ Midnight QC used for its "held photos still public on Blob" WARN:
                                           Blob base taken from the URLs above)
 Optional extra local manifests: --manifest FILE (JSON list of URLs/paths, or
 held-photos/v1 JSON with `urls`). Held set: <root>/data/held.json `heldIncomplete`
-(the single held source every other check reads; --held overrides). Falls back to the newest earlier midnight-qc day.
+plus `neverList` (the shared held policy; a bare JSON list is unchanged; --held
+overrides). Falls back to the newest earlier midnight-qc day.
 
 Network: HEAD each URL (short --timeout, default 6s); GET only when HEAD
 answers 405. Never PUT/POST/DELETE; never changes Blob. Deleting is Boss's call.
@@ -17,7 +18,8 @@ answers 405. Never PUT/POST/DELETE; never changes Blob. Deleting is Boss's call.
 Writes <root>/out/reports/<date>/HELD-PHOTOS.md (box only, gitignored; URLs
 may appear there, never in the repo or bundle). Table rows are parsed by
 boss_decisions.py as evidence for the 'delete public photos?' line.
-Exit: 0 none exposed, 1 some exposed, 2 input error.
+Exit: 0 none exposed, 1 some exposed, 2 input error,
+3 every probe errored or the held list is empty.
 """
 from __future__ import annotations
 
@@ -32,11 +34,11 @@ import urllib.request
 from collections import Counter
 from pathlib import Path
 
-from held_policy import norm_ma
+from held_policy import norm_ma, policy_from_mapping
 
 ROOT = Path("/workspace/sassy-closet")
-MA_IN = re.compile(r"/products/([A-Z]\d{2})/")
-ROW = re.compile(r"^\| ([A-Z]\d{2}) \| (\d+) \| (\d+) \| ([^|]*) \|$", re.M)
+MA_IN = re.compile(r"/products/([A-Za-z]\d{2,3})/")
+ROW = re.compile(r"^\| ([A-Z]\d{2,3}) \| (\d+) \| (\d+) \| ([^|]*) \|$", re.M)
 REPORT = "HELD-PHOTOS.md"
 
 
@@ -56,9 +58,13 @@ def default_held_path(root):
 def load_held(root, held=None):
     p = Path(held) if held else default_held_path(root)
     d = json.loads(p.read_text(encoding="utf-8"))
-    if isinstance(d, dict) and isinstance(d.get("heldIncomplete"), list):
-        d = d["heldIncomplete"]
-    return sorted({norm_ma(m) for m in d} - {""})
+    if isinstance(d, list):
+        return sorted({norm_ma(m) for m in d} - {""})
+    payload = d
+    if isinstance(d, dict) and "neverList" not in d and isinstance(d.get("heldIncomplete"), list):
+        payload = {**d, "neverList": []}
+    policy = policy_from_mapping(payload, source=p.name)
+    return list(policy.held) + [c for c in policy.never_list if c not in policy.held]
 
 
 def qc_dir(root, date):
@@ -71,14 +77,17 @@ def qc_dir(root, date):
 
 def collect(root, date, held, manifests=()):
     """-> (urls_by_ma {ma: sorted urls}, source_rel_paths)."""
-    held = set(held)
+    held = {c for c in (norm_ma(m) for m in held) if c}
     urls, srcs, base = {}, [], None
     d = qc_dir(root, date)
 
     def put(u):
         m = MA_IN.search(u)
-        if m and m.group(1) in held:
-            urls.setdefault(m.group(1), set()).add(u)
+        if not m:
+            return
+        code = norm_ma(m.group(1))
+        if code in held:
+            urls.setdefault(code, set()).add(u)
 
     if d is not None:
         raw = json.loads((d / "pass1-raw.json").read_text(encoding="utf-8"))
@@ -156,6 +165,19 @@ def exposed_from_report(path):
     return sorted(m for m, (_p, pub) in parse_report(p.read_text(encoding="utf-8")).items() if pub > 0)
 
 
+def outcome_exit(held, res, exposed):
+    """0 clean, 1 exposed, 3 every probe errored or the held list is empty."""
+    if exposed:
+        return 1
+    statuses = [s for st in res.values() for s in st.values()]
+    if statuses and all(not isinstance(s, int) for s in statuses):
+        print(f"probe failed for all {len(statuses)} URLs", file=sys.stderr)
+        return 3
+    if not held:
+        return 3
+    return 0
+
+
 def main(argv=None, fetch=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--date", default=today_pt())
@@ -179,7 +201,7 @@ def main(argv=None, fetch=None):
     (out_dir / REPORT).write_text(text, encoding="utf-8")
     exp = exposed_from_report(out_dir / REPORT)
     print(f"wrote {out_dir / REPORT}; exposed: {', '.join(exp) or 'none'}")
-    return 1 if exp else 0
+    return outcome_exit(held, res, exp)
 
 
 if __name__ == "__main__":
