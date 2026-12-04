@@ -6,6 +6,7 @@ import {
   publicAsk,
   webhookConfigured,
 } from "@/lib/ask-store";
+import { storeUnavailableResponse } from "@/lib/store-unavailable";
 
 export async function POST(request: Request) {
   let question = "";
@@ -30,10 +31,13 @@ export async function POST(request: Request) {
     }
     return NextResponse.json(publicAsk(record));
   } catch (error) {
-    const status = (error as { status?: number }).status ?? 500;
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Ask lỗi." },
-      { status },
-    );
+    const status = (error as { status?: number }).status;
+    if (status === 400) {
+      return NextResponse.json(
+        { error: error instanceof Error ? error.message : "Ask lỗi." },
+        { status },
+      );
+    }
+    return storeUnavailableResponse(error);
   }
 }
