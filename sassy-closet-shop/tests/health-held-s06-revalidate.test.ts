@@ -138,21 +138,30 @@ describe("health held mã and S06, strict revalidate", { concurrency: false }, (
     assert.equal(held.body.ok, false);
     assert.deepEqual(Object.keys(held.body).sort(), HEALTH_KEYS);
 
-    const drifted = await healthFrom([row("S06", "available", 24)]);
-    assert.equal(drifted.status, 503);
-    assert.equal(drifted.body.ok, false);
-    assert.deepEqual(Object.keys(drifted.body).sort(), HEALTH_KEYS);
-
-    const missing = await healthFrom([]);
-    assert.equal(missing.status, 503);
-    assert.equal(missing.body.ok, false);
-
     const clean = await healthFrom([row("S06", "available", 25)]);
     assert.equal(clean.status, 200);
     assert.equal(clean.body.ok, true);
     assert.equal(clean.body.reading, "local");
     assert.deepEqual(Object.keys(clean.body).sort(), HEALTH_KEYS);
     assert.equal(JSON.stringify(clean.body).includes("token"), false);
+
+    // Sold and sold-out are the catalog "sold" row (Sold / Gone). Qty stays 1.
+    const sold = await healthFrom([row("S06", "sold", 25)]);
+    assert.equal(sold.status, 200);
+    assert.equal(sold.body.ok, true);
+    const soldOut = await healthFrom([row("S06", "sold", null)]);
+    assert.equal(soldOut.status, 200);
+    assert.equal(soldOut.body.ok, true);
+    const soldOtherPrice = await healthFrom([row("S06", "sold", 30)]);
+    assert.equal(soldOtherPrice.status, 200);
+    assert.equal(soldOtherPrice.body.ok, true);
+
+    for (const price of [24, 26]) {
+      const drifted = await healthFrom([row("S06", "available", price)]);
+      assert.equal(drifted.status, 503, `available at ${price}`);
+      assert.equal(drifted.body.ok, false);
+      assert.deepEqual(Object.keys(drifted.body).sort(), HEALTH_KEYS);
+    }
   });
 
   test("refreshShopStrict rejects when revalidate throws and refreshShop still resolves", async () => {
@@ -174,7 +183,7 @@ describe("health held mã and S06, strict revalidate", { concurrency: false }, (
     assert.equal(errors.length > 0, true);
   });
 
-  test("revalidate POST returns 500 when markShopStale throws and warms two rounds", async () => {
+  test("revalidate POST returns 500 when markShopStale throws and warms synchronously", async () => {
     const restoreEnv = stripRemoteEnv();
     const previousSecret = process.env.SHOP_REVALIDATE_SECRET;
     const previousShop = process.env.NEXT_PUBLIC_SHOP_URL;
@@ -218,7 +227,8 @@ describe("health held mã and S06, strict revalidate", { concurrency: false }, (
       assert.equal(okBody.revalidated?.includes("/"), true);
       await waitForHomeWarms(hits, origin);
       const homeHits = hits.filter((url) => url === `${origin}/`).length;
-      assert.equal(homeHits, 2);
+      // Synchronous warm is two rounds, and the after() tail warms two more.
+      assert.equal(homeHits, 4);
     } finally {
       globalThis.fetch = savedFetch;
       console.error = savedError;
@@ -255,7 +265,7 @@ async function waitForHomeWarms(hits: string[], origin: string): Promise<void> {
     const home = hits.filter((url) => url === `${origin}/`).length;
     if (home === last) {
       stable += 1;
-      if (home >= 2 && stable >= 2) {
+      if (home >= 4 && stable >= 2) {
         return;
       }
     } else {

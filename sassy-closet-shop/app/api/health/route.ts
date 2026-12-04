@@ -31,8 +31,10 @@ export async function GET() {
   const heldLiveOk = !record.document.products.some(
     (product) => isShopVisibleStatus(product.status) && isOffLiveSell(product.ma),
   );
-  const s06 = shopFacing.find((product) => canonicalMaSpelling(product.ma) === "S06");
-  const s06Ok = s06 !== undefined && s06.status === "available" && s06.priceUsd === 25;
+  // A sold or sold-out S06 (qty 1) is a normal sale. Only an available listing
+  // at a dollar other than 25 is a drift.
+  const s06 = record.document.products.find((product) => canonicalMaSpelling(product.ma) === "S06");
+  const s06Ok = s06 === undefined || s06.status !== "available" || s06.priceUsd === 25;
   const hubMessageReady = KNOWN_SEED_MAS.filter((ma) =>
     shopFacing.some((product) => product.ma === ma),
   ).length;

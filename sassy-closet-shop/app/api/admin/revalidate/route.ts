@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { KNOWN_SEED_MAS } from "@/lib/catalog-contract";
 import { NO_STORE_HEADERS } from "@/lib/http-no-store";
 import { PRIVATE_ROBOTS_TAG } from "@/lib/private-robots";
-import { refreshShopStrict } from "@/lib/refresh-shop";
+import { refreshShopStrict, warmShopPaths } from "@/lib/refresh-shop";
 import { revalidateRequestAuthorized } from "@/lib/revalidate-secret";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +24,7 @@ export async function POST(request: Request) {
   }
   try {
     const revalidated = await refreshShopStrict(...KNOWN_SEED_MAS);
+    await warmShopPaths(revalidated);
     return NextResponse.json(
       { ok: true, revalidated, blobWritten: false },
       { headers: { ...NO_STORE_HEADERS, "X-Robots-Tag": PRIVATE_ROBOTS_TAG } },
