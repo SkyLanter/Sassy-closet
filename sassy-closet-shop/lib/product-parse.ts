@@ -105,6 +105,9 @@ function priceForStatus(status: ProductStatus, priceUsd: number | null, ma: stri
       if (priceUsd === null) {
         throw new Error(`Mã ${ma} is available but missing USD price`);
       }
+      if (!Number.isFinite(priceUsd) || priceUsd <= 0) {
+        throw new Error(`Mã ${ma} is available but USD price must be above $0`);
+      }
       return priceUsd;
     case "hold":
       return null;

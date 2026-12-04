@@ -28,12 +28,17 @@ export async function POST(request: Request) {
     scheduleNewMaWebhookFromRow("create", submission);
     return withIntakeDirectLinkHeaders(NextResponse.json({ submission }));
   } catch (error) {
-    const status = (error as { status?: number }).status ?? 400;
-    return withIntakeDirectLinkHeaders(
-      NextResponse.json(
-        { error: error instanceof Error ? error.message : "Chưa lưu được, thử lại nha." },
-        { status },
-      ),
+    return withIntakeDirectLinkHeaders(saveErrorResponse(error));
+  }
+}
+
+function saveErrorResponse(error: unknown): NextResponse {
+  const status = (error as { status?: number }).status;
+  if (status != null) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : "Chưa lưu được, thử lại nha." },
+      { status },
     );
   }
+  return storeUnavailableResponse(error);
 }
