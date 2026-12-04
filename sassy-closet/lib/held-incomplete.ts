@@ -26,3 +26,33 @@ const HELD_INCOMPLETE_SET: ReadonlySet<string> = new Set(
 export function isHeldIncompleteMa(ma: string): ma is HeldIncompleteMa {
   return HELD_INCOMPLETE_SET.has(canonicalHeldKey(ma));
 }
+
+const NEVER_LIST_SET: ReadonlySet<string> = new Set(
+  NEVER_LIST_MAS.map(canonicalHeldKey),
+);
+
+export function isNeverListMa(ma: string): boolean {
+  return NEVER_LIST_SET.has(canonicalHeldKey(ma));
+}
+
+/** True when data/held.json keeps this mã off live sell (held or never-list). */
+export function isOffLiveSell(ma: string): boolean {
+  const code = canonicalHeldKey(ma);
+  return HELD_INCOMPLETE_SET.has(code) || NEVER_LIST_SET.has(code);
+}
+
+/** Pure membership check against explicit held / never-list lists, canonicalizing all keys. */
+export function isOffLiveSellIn(
+  ma: string,
+  heldList: Iterable<string>,
+  neverList: Iterable<string>,
+): boolean {
+  const code = canonicalHeldKey(ma);
+  for (const item of heldList) {
+    if (canonicalHeldKey(item) === code) return true;
+  }
+  for (const item of neverList) {
+    if (canonicalHeldKey(item) === code) return true;
+  }
+  return false;
+}
