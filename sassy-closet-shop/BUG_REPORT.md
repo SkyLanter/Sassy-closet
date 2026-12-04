@@ -4,7 +4,7 @@ Shop only: [https://sassy-closet-shop.vercel.app](https://sassy-closet-shop.verc
 
 Land commit: `44e4cc0e88958993c3d0ed559fe373c61497ffcc` on `cursor/sell-shop-bugfix-676e`. Deploy the branch tip.
 
-Local proof: `npm run build` (Next.js 16.3.4) passed. `npm run smoke:search`, `smoke:pdp`, `smoke:bugcheck`, `smoke:fb-rank`, `smoke:dropship`, `smoke:media`, `smoke:motion`, and `smoke:seo` passed. Production server `next start` on this branch returns real 404s (below). Dev: [http://127.0.0.1:43127](http://127.0.0.1:43127).
+Local proof: `npm run build` (Next.js 16.3.4) passed. `npm run smoke:search`, `smoke:pdp`, `smoke:bugcheck`, `smoke:dropship`, `smoke:media`, `smoke:motion`, and `smoke:seo` passed. Production server `next start` on this branch returns real 404s (below). Dev: [http://127.0.0.1:43127](http://127.0.0.1:43127).
 
 ## Fixed
 
