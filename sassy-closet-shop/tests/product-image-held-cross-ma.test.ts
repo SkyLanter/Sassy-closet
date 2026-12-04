@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -88,34 +87,21 @@ test("public image route does not serve a held folder under a live mã URL", asy
     [`/products/${HELD}/photo-1.jpg`, "HELD-PHOTO-BYTES"],
     ["/products/A09/photo-1.jpg", "PHOTO-SAFE-BYTES"],
   ]);
-  const server = createServer((req: IncomingMessage, res: ServerResponse) => {
-    const url = req.url ?? "/";
+  const origin = "https://pr231test.public.blob.vercel-storage.com";
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     hits.push(url);
-    const pathOnly = url.split("?")[0] ?? url;
+    const pathOnly = new URL(url).pathname;
     if (pathOnly === "/go-held") {
-      res.writeHead(302, { location: `/products/${HELD}/cover.jpg` });
-      res.end();
-      return;
+      return new Response(null, { status: 302, headers: { location: `/products/${HELD}/cover.jpg` } });
     }
     if (pathOnly === "/go-own") {
-      res.writeHead(302, { location: "/products/A03/cover.jpg" });
-      res.end();
-      return;
+      return new Response(null, { status: 302, headers: { location: "/products/A03/cover.jpg" } });
     }
     const body = bodies.get(pathOnly) ?? "UNEXPECTED";
-    res.writeHead(200, { "content-type": "image/jpeg" });
-    res.end(body);
-  });
-  await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => resolve());
-  });
-  const address = server.address();
-  if (!address || typeof address === "string") {
-    server.close();
-    throw new Error("test server did not bind a port");
-  }
-  const origin = `http://127.0.0.1:${address.port}`;
+    return new Response(body, { status: 200, headers: { "content-type": "image/jpeg" } });
+  }) as typeof fetch;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "shop-held-cross-"));
   const cwd = process.cwd();
   const saved: Record<string, string | undefined> = {};
@@ -225,7 +211,7 @@ test("public image route does not serve a held folder under a live mã URL", asy
         process.env[key] = value;
       }
     }
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    globalThis.fetch = realFetch;
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });

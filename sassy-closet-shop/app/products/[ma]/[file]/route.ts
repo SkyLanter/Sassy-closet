@@ -100,33 +100,6 @@ function publicFileForSrc(src: string): string | null {
   return absolute;
 }
 
-const CATALOG_FETCH_HEADERS = { "Cache-Control": "no-cache" } as const;
-
-/** Follow a few redirects, and stop before a hop lands on a held folder. */
-async function fetchCatalogUrl(src: string): Promise<Response | null> {
-  let current = src;
-  for (let hop = 0; hop < 4; hop += 1) {
-    if (catalogImageSrcBlocked(current)) {
-      return null;
-    }
-    const response = await fetch(current, {
-      cache: "no-store",
-      redirect: "manual",
-      headers: CATALOG_FETCH_HEADERS,
-    });
-    if (response.status >= 300 && response.status < 400) {
-      const location = response.headers.get("location");
-      await response.body?.cancel();
-      if (!location) {
-        return null;
-      }
-      current = new URL(location, current).toString();
-      continue;
-    }
-    return response;
-  }
-  return null;
-}
 
 async function bytesFromCatalogSrc(
   src: string,
@@ -175,11 +148,21 @@ async function bytesFromCatalogSrc(
       if (!remoteImageAllowed(src)) {
         return readPublicCover(ma);
       }
-      const response = await fetchAllowedRemoteImage(src, {
-        cache: "no-store",
-        headers: { "Cache-Control": "no-cache" },
-        signal: AbortSignal.timeout(REMOTE_PHOTO_TIMEOUT_MS),
-      });
+      const response = await fetchAllowedRemoteImage(
+        src,
+        {
+          cache: "no-store",
+          headers: { "Cache-Control": "no-cache" },
+          signal: AbortSignal.timeout(REMOTE_PHOTO_TIMEOUT_MS),
+        },
+        (input, init) => {
+          const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+          if (catalogImageSrcBlocked(url)) {
+            return Promise.resolve(new Response(null, { status: 404 }));
+          }
+          return fetch(input, init);
+        },
+      );
       if (!response || !response.ok) {
         return readPublicCover(ma);
       }
