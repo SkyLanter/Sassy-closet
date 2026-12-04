@@ -27,7 +27,7 @@ async function withConfig<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-test("callShopRevalidate aborts a hung fetch after the timeout", async () => {
+test("callShopRevalidate aborts a hung fetch after the timeout", { timeout: 5000 }, async () => {
   await withConfig(async () => {
     let captured: RequestInit | undefined;
     const stub = ((_input: RequestInfo | URL, init?: RequestInit) => {
@@ -43,19 +43,24 @@ test("callShopRevalidate aborts a hung fetch after the timeout", async () => {
     }) as typeof fetch;
 
     const started = Date.now();
-    const result = await callShopRevalidate(stub, 20);
-    const elapsed = Date.now() - started;
+    const keepAlive = setTimeout(() => {}, 5_000);
+    try {
+      const result = await callShopRevalidate(stub, 20);
+      const elapsed = Date.now() - started;
 
-    assert.deepEqual(result, {
-      ok: false,
-      error: "Shop revalidate could not be reached.",
-    });
-    assert.equal(captured?.signal?.aborted, true);
-    assert.ok(elapsed < 1000, `expected under 1s, took ${elapsed}ms`);
+      assert.deepEqual(result, {
+        ok: false,
+        error: "Shop revalidate could not be reached.",
+      });
+      assert.equal(captured?.signal?.aborted, true);
+      assert.ok(elapsed < 1000, `expected under 1s, took ${elapsed}ms`);
+    } finally {
+      clearTimeout(keepAlive);
+    }
   });
 });
 
-test("callShopRevalidate passes an AbortSignal and succeeds on a fast response", async () => {
+test("callShopRevalidate passes an AbortSignal and succeeds on a fast response", { timeout: 5000 }, async () => {
   await withConfig(async () => {
     let captured: RequestInit | undefined;
     const stub = ((_input: RequestInfo | URL, init?: RequestInit) => {
@@ -71,7 +76,7 @@ test("callShopRevalidate passes an AbortSignal and succeeds on a fast response",
   });
 });
 
-test("callShopRevalidate reports a failed status", async () => {
+test("callShopRevalidate reports a failed status", { timeout: 5000 }, async () => {
   await withConfig(async () => {
     const stub = (() =>
       Promise.resolve(new Response("{}", { status: 500 }))) as typeof fetch;
