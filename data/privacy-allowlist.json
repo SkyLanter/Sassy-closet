@@ -1,7 +1,7 @@
 [
  {"path": "scripts/tests/test_privacy_scan.py", "reason": "Piece 32 scanner tests: every value is a made-up planted hit (Z99, a@b.c, 555 numbers)."},
- {"path": "*privacy-allowlist.json", "reason": "This file: path globs and reasons only, no data."},
- {"path": "*privacy_scan.py", "reason": "Scanner source: regexes and made-up docstring examples (cost 9.39-style), no shop data."},
+ {"path": "data/privacy-allowlist.json", "reason": "This file: path globs and reasons only, no data."},
+ {"path": "scripts/privacy_scan.py", "reason": "Scanner source: regexes and made-up docstring examples (cost 9.39-style), no shop data."},
  {"path": "scripts/tests/test_held_price_proposal.py", "rules": ["cost"], "reason": "Synthetic cost_cny rows (Q/Z mã, round numbers) for the proposal math."},
  {"path": "scripts/tests/test_headroom_flag.py", "rules": ["intake_cny", "cost"], "reason": "Synthetic intake_cny rows for headroom tests."},
  {"path": "scripts/tests/test_intake_gaps.py", "rules": ["cost", "taobao", "tb_cn"], "reason": "Synthetic BASE row; link is a placeholder (id=1 / example)."},

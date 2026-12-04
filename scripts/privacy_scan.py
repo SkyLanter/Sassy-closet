@@ -11,6 +11,7 @@ Usage:
            --json   machine-readable output
 
 Exit: 0 clean, 1 hits, 2 usage error.
+A file over 5 MiB is a hit (rule "oversize") and is not read.
 
 Allowlist file (JSON list): {"path": "<glob>", "rules": ["cny", ...] (optional, default all),
 "reason": "<why this is synthetic/safe>"}. Every entry MUST have a reason.
@@ -206,14 +207,31 @@ def _decode(b: bytes) -> str | None:
     return b.decode("utf-8", errors="replace")
 
 
+def _oversize_hits(rel: str, allow: list[dict]) -> list[Hit]:
+    if allowed(rel, "oversize", allow):
+        return []
+    return [Hit(rel, 0, "oversize", "file over 5 MiB was not scanned")]
+
+
+def _single_file_rel(root: str) -> str:
+    """Path as scanned. A relative path that escapes cwd is stored absolute, with '/'."""
+    rel = os.path.relpath(root).replace(os.sep, "/")
+    if rel == ".." or rel.startswith("../"):
+        return os.path.abspath(root).replace(os.sep, "/")
+    return rel
+
+
 def scan_path(root: str, allow: list[dict]) -> list[Hit]:
     hits: list[Hit] = []
     if os.path.isfile(root) and tarfile.is_tarfile(root):  # by content, so foo.tgz.bak-* is scanned too
         with tarfile.open(root) as tf:
             for m in tf.getmembers():
-                if not m.isfile() or m.size > MAX_BYTES:
+                if not m.isfile():
                     continue
                 if any(part in SKIP_DIRS for part in m.name.split("/")):
+                    continue
+                if m.size > MAX_BYTES:
+                    hits += _oversize_hits(m.name, allow)
                     continue
                 f = tf.extractfile(m)
                 txt = _decode(f.read()) if f else None
@@ -223,18 +241,24 @@ def scan_path(root: str, allow: list[dict]) -> list[Hit]:
                 hits += scan_file_text(m.name, txt, allow)
         return hits
     if os.path.isfile(root):
+        rel = _single_file_rel(root)
+        if os.path.getsize(root) > MAX_BYTES:
+            return _oversize_hits(rel, allow)
         with open(root, "rb") as f:
-            txt = _decode(f.read(MAX_BYTES))
-        return scan_file_text(os.path.basename(root), txt, allow) if txt is not None else []
+            txt = _decode(f.read())
+        return archive_hit(rel) if txt is None else scan_file_text(rel, txt, allow)
     for d, dirs, files in os.walk(root):
         dirs[:] = sorted(x for x in dirs if x not in SKIP_DIRS)
         for fn in sorted(files):
             p = os.path.join(d, fn)
-            if os.path.islink(p) or os.path.getsize(p) > MAX_BYTES:
+            if os.path.islink(p):
+                continue
+            rel = os.path.relpath(p, root)
+            if os.path.getsize(p) > MAX_BYTES:
+                hits += _oversize_hits(rel, allow)
                 continue
             with open(p, "rb") as f:
                 txt = _decode(f.read())
-            rel = os.path.relpath(p, root)
             if txt is None:
                 hits += archive_hit(rel)
                 continue
@@ -243,8 +267,10 @@ def scan_path(root: str, allow: list[dict]) -> list[Hit]:
 
 
 def scan_git_diff(rng: str, repo: str, allow: list[dict]) -> list[Hit]:
-    out = subprocess.run(["git", "-C", repo, "diff", "--no-color", "--unified=0", rng],
-                         capture_output=True, check=True).stdout.decode("utf-8", "replace")
+    # Default quotepath quotes non-ASCII paths, and _diff_git_b_path then drops every added line.
+    out = subprocess.run(
+        ["git", "-c", "core.quotepath=false", "-C", repo, "diff", "--no-color", "--unified=0", rng],
+        capture_output=True, check=True).stdout.decode("utf-8", "replace")
     return scan_diff_text(out, allow)
 
 

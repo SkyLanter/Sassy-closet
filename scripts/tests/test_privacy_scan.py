@@ -1,6 +1,7 @@
 """Piece 32: privacy_scan tests. All data below is synthetic (Z99 mã, 555 numbers, example links)."""
 import io
 import json
+import os
 import subprocess
 import sys
 import tarfile
@@ -312,3 +313,118 @@ def test_cli_git_diff_flags_new_cost_table(tmp_path, align):
     r = run("--no-allowlist", "--repo", str(tmp_path), "--git-diff", "HEAD~1..HEAD")
     assert r.returncode == 1
     assert "cost_table" in r.stdout and "#####.##" in r.stdout and V not in r.stdout
+
+
+def test_oversize_dir_tar_and_single_file_are_hits(tmp_path):
+    """A file over 5 MiB is an oversize hit in a directory, a tar, and as a single file."""
+    d = tmp_path / "dir"
+    d.mkdir()
+    big = d / "big.txt"
+    big.write_bytes(b"a" * (6 * 1024 * 1024))
+    for target in (d, big):
+        r = run("--no-allowlist", str(target))
+        assert r.returncode == 1
+        assert "oversize" in r.stdout and "big.txt" in r.stdout
+        assert "file over 5 MiB was not scanned" in r.stdout
+    tgz = tmp_path / "big.tgz"
+    with tarfile.open(tgz, "w:gz") as tf:
+        tf.add(big, arcname="nested/big.txt")
+    r = run("--no-allowlist", str(tgz))
+    assert r.returncode == 1
+    assert "oversize" in r.stdout and "nested/big.txt" in r.stdout
+    ps.ACTIVE.clear()
+    ps.ACTIVE.update(ps.RULES)
+    allow = [{"path": "big.txt", "rules": ["oversize"], "reason": "synthetic bulk"}]
+    assert ps.scan_path(str(d), allow) == []
+
+
+def test_single_binary_archive_file_is_hit(tmp_path):
+    """A binary passed as one file still uses its real path, so out/archive/ is a hit."""
+    p = tmp_path / "out" / "archive" / "x.bin"
+    p.parent.mkdir(parents=True)
+    p.write_bytes(b"\x00\x01")
+    hits = ps.scan_path(str(p), [])
+    assert [h.rule for h in hits] == ["archive_path"]
+    assert "out/archive/" in hits[0].path
+
+
+def test_single_file_hit_keeps_parent_dir(tmp_path):
+    """A single-file scan reports the parent, not only the basename."""
+    p = tmp_path / "sub" / "a.txt"
+    p.parent.mkdir()
+    p.write_text("mail zz.buyer@example.com\n", encoding="utf-8")
+    ps.ACTIVE.clear()
+    ps.ACTIVE.update(ps.RULES)
+    hits = ps.scan_path(str(p), [])
+    assert [(h.rule, h.path.endswith("sub/a.txt")) for h in hits] == [("email", True)]
+
+
+def test_git_diff_non_ascii_path_is_scanned(tmp_path):
+    """core.quotepath must not hide added lines in a non-ASCII path."""
+    g = lambda *a: subprocess.run(["git", "-C", str(tmp_path), *a], check=True, capture_output=True)
+    g("init", "-q")
+    g("config", "user.email", "t@t.t")
+    g("config", "user.name", "t")
+    g("commit", "--allow-empty", "-qm", "a")
+    folder = tmp_path / "ảnh"
+    folder.mkdir()
+    (folder / "ghi-chú.md").write_text("mail zz.buyer@example.com\n", encoding="utf-8")
+    g("add", ".")
+    g("commit", "-qm", "b")
+    env = os.environ.copy()
+    # This machine's git defaults quotepath off. Force the quoting default so the
+    # scanner's own -c core.quotepath=false is what keeps the path readable.
+    env["GIT_CONFIG_COUNT"] = "1"
+    env["GIT_CONFIG_KEY_0"] = "core.quotePath"
+    env["GIT_CONFIG_VALUE_0"] = "true"
+    r = subprocess.run(
+        [sys.executable, str(SCRIPT), "--no-allowlist", "--repo", str(tmp_path), "--git-diff", "HEAD~1..HEAD"],
+        capture_output=True, text=True, env=env,
+    )
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "ảnh/" in r.stdout
+    assert "1 HIT(S)" in r.stdout
+
+
+def test_suffix_privacy_scan_name_is_not_allowlisted(tmp_path):
+    """Anchored self-entries must not exempt a different file that only ends the same way."""
+    p = tmp_path / "evil_privacy_scan.py"
+    p.write_text("mail zz.buyer@example.com\n", encoding="utf-8")
+    root = Path(__file__).resolve().parents[2]
+    allow = ps.load_allowlist(str(root / "data" / "privacy-allowlist.json"))
+    ps.ACTIVE.clear()
+    ps.ACTIVE.update(ps.RULES)
+    hits = ps.scan_path(str(p), allow)
+    assert [h.rule for h in hits] == ["email"]
+    assert hits[0].path.endswith("evil_privacy_scan.py")
+
+
+def test_scanner_and_allowlist_files_stay_clean():
+    """The two anchored self-entries still cover the real files, including a bundle prefix."""
+    root = Path(__file__).resolve().parents[2]
+    allow = ps.load_allowlist(str(root / "data" / "privacy-allowlist.json"))
+    assert ps.allowed("scripts/privacy_scan.py", "email", allow)
+    assert ps.allowed("data/privacy-allowlist.json", "email", allow)
+    assert ps.allowed("bundle/scripts/privacy_scan.py", "email", allow)
+    assert ps.allowed("pending-draft-prs/data/privacy-allowlist.json", "cost", allow)
+    assert not ps.allowed("evil_privacy_scan.py", "email", allow)
+    r = run(str(root / "scripts" / "privacy_scan.py"), str(root / "data" / "privacy-allowlist.json"))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "CLEAN" in r.stdout
+
+
+def test_git_diff_allowlisted_addition_is_clean(tmp_path):
+    """--git-diff stays CLEAN for an allowlisted addition, with no remote ref."""
+    g = lambda *a: subprocess.run(["git", "-C", str(tmp_path), *a], check=True, capture_output=True)
+    g("init", "-q")
+    g("config", "user.email", "t@t.t")
+    g("config", "user.name", "t")
+    g("commit", "--allow-empty", "-qm", "a")
+    (tmp_path / "notes.md").write_text("mail zz.buyer@example.com\n", encoding="utf-8")
+    allow = tmp_path / "allow.json"
+    allow.write_text(json.dumps([{"path": "notes.md", "reason": "synthetic"}]), encoding="utf-8")
+    g("add", "notes.md")
+    g("commit", "-qm", "b")
+    r = run("--allowlist", str(allow), "--repo", str(tmp_path), "--git-diff", "HEAD~1..HEAD")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "CLEAN" in r.stdout
