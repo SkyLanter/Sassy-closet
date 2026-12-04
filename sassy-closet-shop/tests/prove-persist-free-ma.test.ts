@@ -108,7 +108,7 @@ test("npm run smoke:persist passes against the stored seed", () => {
   assert.match(stdout, /persist smoke ok/);
 });
 
-test("a parent blob token skips live Blob and leaves the live catalog untouched", () => {
+test("childEnv strips a parent blob token before spawn and leaves the live catalog untouched", () => {
   const livePath = path.join(root, "data", "live-catalog.json");
   const before = liveCatalogBytes(livePath);
   const parent: EnvMap = {
@@ -132,4 +132,14 @@ test("a parent blob token skips live Blob and leaves the live catalog untouched"
   } else {
     assert.equal(before.equals(after), true);
   }
+});
+
+test("prove-persist without --live-blob skips live Blob when the child has a token", () => {
+  const env = childEnv(process.env);
+  env.BLOB_READ_WRITE_TOKEN = "fake-not-a-token";
+  assert.equal(env.BLOB_READ_WRITE_TOKEN, "fake-not-a-token");
+  const stdout = runPersistSmoke(env);
+  assert.match(stdout, /live Blob skip/);
+  assert.match(stdout, /persist smoke ok/);
+  assert.doesNotMatch(stdout, /live Blob probe put/);
 });
