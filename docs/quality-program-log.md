@@ -110,3 +110,81 @@ Hard recheck on `ed43b27` (`scripts/hard_recheck.sh --base origin/main`) after `
 The commit that records this table is docs-only.
 
 PR: https://github.com/SkyLanter/Sassy-closet/pull/227 (draft).
+
+## 2026-11-02 — Caption mãs with extra or missing zeros
+
+The caption linter only accepted a mã with exactly two digits. `Mã S006` and `Mã S6` were reported as a missing mã, so a $30 caption never failed the S06 $25 lock, and a padded held mã never met its approved Giá. One to four digits now go through the same mã key as the shop. `K3` and `K003` become `K03`. A token that is not a one-letter two-digit key is skipped, so `Mã A100 Mã A09` still sees A09. A five-digit run is still not a mã. `Mã S06` on its own line stays a clean pass.
+
+Code: `scripts/caption_lint.py`. Tests: `scripts/tests/test_caption_lint.py`.
+
+Hard recheck on `01ce4fc` (`scripts/hard_recheck.sh --base origin/main`) after `npm ci`: **PASS**. No step was SKIP.
+
+| step | status | detail |
+| --- | --- | --- |
+| git | PASS | conflict markers 0 |
+| pytest | PASS | 2118 passed, 7 skipped |
+| privacy | PASS | CLEAN |
+| intake npm test | PASS | 277 tests, 274 pass, 0 fail, 3 skipped |
+| intake tsc | PASS | ok |
+| shop npm test | PASS | 218 tests, 215 pass, 0 fail, 3 skipped |
+| shop tsc | PASS | ok |
+| diff-stat | PASS | 2 files, +45 / −7 |
+| working-tree | PASS | clean |
+| held-json | PASS | unchanged |
+| total | PASS | 197s, logs `out/recheck/20261102-193746-73344` |
+
+The commit that records this table is docs-only.
+
+PR: https://github.com/SkyLanter/Sassy-closet/pull/228 (draft).
+
+## 2026-11-02 — Caption price check uses padded mãs
+
+`caption_price_mismatch.py` only took a two-digit mã, and the catalog side already used `norm_ma`. `Mã S006` and `Mã S6` never met catalog S06, so a wrong Giá stayed quiet. One to four digits now collapse through `norm_ma`. A token that is not a one-letter two-digit key is skipped, including a later label on the same line (`Mã A100 Mã S06`). A trailing letter (`Mã S06B`) is not S06. A five-digit run is not a mã. No price is rewritten.
+
+Code: `scripts/caption_price_mismatch.py`. Tests: `scripts/tests/test_caption_price_mismatch.py`.
+
+Hard recheck on `d226007` (`scripts/hard_recheck.sh --base origin/main`) after `npm ci`: **PASS**. No step was SKIP.
+
+| step | status | detail |
+| --- | --- | --- |
+| git | PASS | conflict markers 0 |
+| pytest | PASS | 2115 passed, 7 skipped |
+| privacy | PASS | CLEAN |
+| intake npm test | PASS | 277 tests, 274 pass, 0 fail, 3 skipped |
+| intake tsc | PASS | ok |
+| shop npm test | PASS | 218 tests, 215 pass, 0 fail, 3 skipped |
+| shop tsc | PASS | ok |
+| diff-stat | PASS | 2 files, +39 / −9 |
+| working-tree | PASS | clean |
+| held-json | PASS | unchanged |
+| total | PASS | 196s, logs `out/recheck/20261102-195712-87087` |
+
+The commit that records this table is docs-only.
+
+PR: https://github.com/SkyLanter/Sassy-closet/pull/229 (draft).
+
+## 2026-11-02 — Cost-basis report keeps the other live mãs
+
+`cost_basis_reconcile.py` read a live catalog only as a products list, and only when every price was a finite number. A prices map (`prices`) crashed the run. So did one row that was not an object, a blank, a boolean, or junk text such as `oops`. `float(True)` would have been $1. NaN and Infinity were already left out. One bad row now stays out, and the other mãs are still reconciled. A finite number is unchanged, including 0. No price is rewritten.
+
+Code: `scripts/cost_basis_reconcile.py`. Tests: `scripts/tests/test_price_loaders_nonfinite.py`, `scripts/tests/test_cost_basis_ma_normalize.py`, `scripts/tests/test_cost_basis_reconcile.py`.
+
+Hard recheck on `50da51b` (`scripts/hard_recheck.sh --base origin/main`) after `npm ci`: **PASS**. No step was SKIP.
+
+| step | status | detail |
+| --- | --- | --- |
+| git | PASS | conflict markers 0 |
+| pytest | PASS | 2118 passed, 7 skipped |
+| privacy | PASS | CLEAN |
+| intake npm test | PASS | 277 tests, 274 pass, 0 fail, 3 skipped |
+| intake tsc | PASS | ok |
+| shop npm test | PASS | 218 tests, 215 pass, 0 fail, 3 skipped |
+| shop tsc | PASS | ok |
+| diff-stat | PASS | 4 files, +119 / −3 |
+| working-tree | PASS | clean |
+| held-json | PASS | unchanged |
+| total | PASS | 197s, logs `out/recheck/20261102-202117-100990` |
+
+The commit that records this table is docs-only.
+
+PR: https://github.com/SkyLanter/Sassy-closet/pull/230 (draft).
