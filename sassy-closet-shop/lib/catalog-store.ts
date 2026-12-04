@@ -8,6 +8,7 @@ import localProductFiles from "@/data/local-product-files.json";
 import seedCatalog from "@/data/products.json";
 import {
   getCatalogBlobPath,
+  isMissingBlobError,
   readCatalogFromBlobPort,
   readJsonFromBlobPort,
   vercelBlobGetDisposition,
@@ -328,10 +329,18 @@ function localCatalogPath(): string {
   return path.join(process.cwd(), LOCAL_CATALOG_REL);
 }
 
-export function createVercelBlobPort(): BlobCatalogPort {
+type VercelBlobClient = {
+  get: typeof get;
+  list: typeof list;
+  put: typeof put;
+};
+
+export function createVercelBlobPort(
+  client: VercelBlobClient = { get, list, put },
+): BlobCatalogPort {
   return {
     async put(pathname, body) {
-      const blob = await put(pathname, body, {
+      const blob = await client.put(pathname, body, {
         access: "public",
         addRandomSuffix: false,
         allowOverwrite: true,
@@ -345,7 +354,7 @@ export function createVercelBlobPort(): BlobCatalogPort {
       let cursor: string | undefined;
       let pages = 0;
       do {
-        const page = await list({ prefix, limit: 100, cursor });
+        const page = await client.list({ prefix, limit: 100, cursor });
         for (const blob of page.blobs) {
           blobs.push({ pathname: blob.pathname, url: blob.url });
         }
@@ -365,7 +374,15 @@ export function createVercelBlobPort(): BlobCatalogPort {
       return response.json();
     },
     async getJson(pathname) {
-      const result = await get(pathname, { access: "public", useCache: false });
+      let result: Awaited<ReturnType<typeof get>>;
+      try {
+        result = await client.get(pathname, { access: "public", useCache: false });
+      } catch (error) {
+        if (isMissingBlobError(error)) {
+          return null;
+        }
+        throw error;
+      }
       const disposition = vercelBlobGetDisposition(result);
       switch (disposition) {
         case "missing":

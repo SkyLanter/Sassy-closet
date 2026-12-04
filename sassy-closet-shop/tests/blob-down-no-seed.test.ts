@@ -10,6 +10,7 @@ import {
   writeCatalogToBlobPort,
   type BlobCatalogPort,
 } from "../lib/blob-catalog";
+import { createVercelBlobPort } from "../lib/catalog-store";
 import { isCatalogCorruptError } from "../lib/catalog-integrity";
 import { catalogBlobLegacyPaths } from "../lib/catalog-contract";
 import { afterBlobReadError, readLiveCatalogRecord } from "../lib/catalog-store";
@@ -273,6 +274,30 @@ test("live blob catch logs a fixed line and does not pass the error through", ()
   assert.deepEqual(consoleErrorArguments(blobCatch), [
     '"Live Blob catalog read failed; not serving seed."',
   ]);
+});
+
+test("vercel get() not-found throw is a miss; a generic throw still rejects", async () => {
+  const missingPort = createVercelBlobPort({
+    get: async () => {
+      throw Object.assign(new Error("not found"), { name: "BlobNotFoundError" });
+    },
+    list: async () => ({ blobs: [], hasMore: false }),
+    put: async () => {
+      throw new Error("no writes");
+    },
+  } as never);
+  assert.equal(await missingPort.getJson("catalog/missing.json"), null);
+
+  const brokenPort = createVercelBlobPort({
+    get: async () => {
+      throw new Error("boom");
+    },
+    list: async () => ({ blobs: [], hasMore: false }),
+    put: async () => {
+      throw new Error("no writes");
+    },
+  } as never);
+  await assert.rejects(brokenPort.getJson("catalog/missing.json"), /boom/);
 });
 
 test("unset BLOB_READ_WRITE_TOKEN reads seed and does not throw", async () => {

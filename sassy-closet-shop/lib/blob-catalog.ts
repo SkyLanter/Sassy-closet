@@ -110,8 +110,9 @@ export function classifyBlobGetStatus(
 }
 
 /**
- * `@vercel/blob` get() returns null on HTTP 404. It never returns statusCode 404.
- * A null result is a clean miss. 200 is readable. Anything else (including 304) is down.
+ * `@vercel/blob` get() returns null on a clean miss, but it may also throw a
+ * not-found error (BlobNotFoundError, or "Failed to fetch blob: 404"). Callers
+ * treat that throw as missing. 200 is readable. Anything else (including 304) is down.
  */
 export function vercelBlobGetDisposition(
   result: { statusCode: number } | null | undefined,
@@ -120,6 +121,16 @@ export function vercelBlobGetDisposition(
     return "missing";
   }
   return classifyBlobGetStatus(result.statusCode);
+}
+
+export function isMissingBlobError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) {
+    return false;
+  }
+  if ("name" in error && (error as { name?: unknown }).name === "BlobNotFoundError") {
+    return true;
+  }
+  return error instanceof Error && /Failed to fetch blob:\s*404\b/i.test(error.message);
 }
 
 function corruptBlobCatalog(pathname: string, error: unknown): CatalogCorruptError {
