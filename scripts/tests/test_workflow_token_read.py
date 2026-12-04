@@ -217,7 +217,7 @@ def test_existing_steps_and_filters_stay() -> None:
     assert 'sassy-closet/**' in closet and "npm test" in closet and "npm run build" in closet
     assert "npm run typecheck" in closet
     assert 'sassy-closet-shop/**' in shop and "until npm run build; do" in shop
-    assert "python -m pytest scripts/tests -q" in dataset
+    assert "python -m pytest scripts/tests excel-kit/tests -q" in dataset
     assert "excel-kit/tests/run_checks.py" in excel
     for text in (closet, shop, dataset, excel):
         assert "pull_request:" in text
