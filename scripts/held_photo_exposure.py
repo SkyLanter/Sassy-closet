@@ -61,7 +61,10 @@ def load_held(root, held=None):
     if isinstance(d, list):
         return sorted({norm_ma(m) for m in d} - {""})
     # Legacy auto-list shape: {"Z003": {...}} uses the keys as mãs.
-    if isinstance(d, dict) and not isinstance(d.get("heldIncomplete"), list):
+    # A policy key, even alone, is not that shape. {"neverList": ["S14"]}
+    # must go through policy_from_mapping and fail closed, not become the
+    # junk code "NEVERLIST".
+    if isinstance(d, dict) and "heldIncomplete" not in d and "neverList" not in d:
         return sorted({norm_ma(m) for m in d} - {""})
     payload = d
     if isinstance(d, dict) and "neverList" not in d and isinstance(d.get("heldIncomplete"), list):
