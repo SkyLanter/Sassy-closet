@@ -1,6 +1,6 @@
 import { KNOWN_SEED_MAS, isKnownSeedMa } from "@/lib/catalog-contract";
 import { canonicalMaSpelling, normalizeMa } from "@/lib/ma";
-import { assertHoldPricePairing, s06PriceLockError } from "@/lib/sell-contract";
+import { assertHoldPricePairing, catalogPriceError, s06PriceLockError } from "@/lib/sell-contract";
 import type { Product } from "@/lib/types";
 
 const OFFICIAL_MA_RE = /^(AO|QU|VA|AK|GI|PK|SET)\d+$/i;
@@ -90,6 +90,7 @@ export function assertNoOfficialAlphabet(products: Product[]): void {
  * Leftover extras may remain until Remove.
  * Hub Available keeps the stored USD. Hold still means priceUsd null.
  * Available S06 stays $25 under any spelling. Sold and hold S06 are left as stored.
+ * Every stored USD is one the intake shop-tools desk can read back.
  */
 export function assertLiveCatalogIntegrity(products: Product[]): void {
   assertUniqueNormalizedMas(products);
@@ -103,6 +104,13 @@ export function assertLiveCatalogIntegrity(products: Product[]): void {
       }
     }
     const ma = normalizeMa(product.ma);
+    if (product.priceUsd !== null) {
+      // The desk lists and re-saves this same Blob; a price it refuses wedges every mã after it.
+      const unreadable = catalogPriceError(ma, product.priceUsd);
+      if (unreadable) {
+        throw new Error(unreadable);
+      }
+    }
     if (!isKnownSeedMa(ma)) {
       continue;
     }
