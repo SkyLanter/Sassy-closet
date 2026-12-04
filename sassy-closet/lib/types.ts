@@ -43,6 +43,8 @@ export type Submission = {
   caption_en: string;
   blurb_suggested: string;
   photo_link: string;
+  /** Earlier mãs this row was saved under. Never reissued at mint (mint.ts never-reuse rule). */
+  renamed_from?: string[];
 };
 
 export type AskStatus = "waiting" | "ready" | "error";
