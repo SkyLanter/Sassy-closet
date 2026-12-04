@@ -7,6 +7,7 @@ import {
   type ShopCatalogList,
   type ShopCatalogPort,
 } from "@/lib/shop-catalog";
+import { isMissingBlobError } from "@/lib/store-backend";
 
 type ShopBlobSdk = { get: typeof get; put: typeof put };
 
@@ -65,7 +66,7 @@ export function createVercelShopCatalogPort(token: string, sdk: ShopBlobSdk = { 
           typeof error === "object" && error !== null && "statusCode" in error
             ? Number(error.statusCode)
             : 0;
-        if (status === 404) {
+        if (status === 404 || isMissingBlobError(error)) {
           return null;
         }
         throw error;
