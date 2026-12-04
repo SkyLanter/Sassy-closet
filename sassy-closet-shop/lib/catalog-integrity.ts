@@ -1,6 +1,6 @@
 import { KNOWN_SEED_MAS, isKnownSeedMa } from "@/lib/catalog-contract";
 import { canonicalMaSpelling, normalizeMa } from "@/lib/ma";
-import { assertHoldPricePairing } from "@/lib/sell-contract";
+import { assertHoldPricePairing, s06PriceLockError } from "@/lib/sell-contract";
 import type { Product } from "@/lib/types";
 
 const OFFICIAL_MA_RE = /^(AO|QU|VA|AK|GI|PK|SET)\d+$/i;
@@ -89,12 +89,19 @@ export function assertNoOfficialAlphabet(products: Product[]): void {
  * Live document: all ten must exist, unique, no Official alphabet.
  * Leftover extras may remain until Remove.
  * Hub Available keeps the stored USD. Hold still means priceUsd null.
+ * Available S06 stays $25 under any spelling. Sold and hold S06 are left as stored.
  */
 export function assertLiveCatalogIntegrity(products: Product[]): void {
   assertUniqueNormalizedMas(products);
   assertAllowlistPresent(products);
   assertNoOfficialAlphabet(products);
   for (const product of products) {
+    if (product.status === "available") {
+      const locked = s06PriceLockError(product.ma, product.priceUsd);
+      if (locked) {
+        throw new Error(locked);
+      }
+    }
     const ma = normalizeMa(product.ma);
     if (!isKnownSeedMa(ma)) {
       continue;

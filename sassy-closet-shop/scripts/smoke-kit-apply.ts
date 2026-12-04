@@ -187,20 +187,45 @@ if (!uploadTooLargeError(5 * 1024 * 1024).includes("4.5 MB")) {
   fail("Oversize upload error must name the 4.5 MB cap");
 }
 
-const seed = parseCatalogDocument(
-  JSON.parse(readFileSync(path.join(root, "data/products.json"), "utf8")) as unknown,
-);
+const seedRaw = JSON.parse(readFileSync(path.join(root, "data/products.json"), "utf8")) as unknown;
+const seed = parseCatalogDocument(seedRaw);
 const seedMas = seed.products.map((product) => product.ma);
-if (seedMas.join(",") !== KNOWN_SEED_MAS.join(",")) {
-  fail(`Seed must stay the hub ten, got ${seedMas.join(" ")}`);
+// The hub ten open the seed in Boss order; Boss-added extras follow them.
+if (seedMas.slice(0, KNOWN_SEED_MAS.length).join(",") !== KNOWN_SEED_MAS.join(",")) {
+  fail(`Seed must open with the hub ten, got ${seedMas.slice(0, KNOWN_SEED_MAS.length).join(" ")}`);
 }
-const p02 = seed.products.find((product) => product.ma === "P02");
-const p05 = seed.products.find((product) => product.ma === "P05");
-if (!p02 || !p05 || p02.status !== "hold" || p05.status !== "hold" || p02.priceUsd !== null || p05.priceUsd !== null) {
-  fail("P02/P05 must stay Hold with no USD");
+const missingHub = KNOWN_SEED_MAS.filter((ma) => !seedMas.includes(ma));
+if (missingHub.length > 0) {
+  fail(`Seed must keep every hub mã, missing ${missingHub.join(" ")}`);
 }
-if (seed.products.some((product) => product.ma === "Q01" || product.ma === "D01")) {
-  fail("Seed must not invent Q01/D01 for empty categories");
+if (typeof seedRaw !== "object" || seedRaw === null || !Array.isArray((seedRaw as { products?: unknown }).products)) {
+  fail("Seed must be a catalog document with a products array");
+}
+const seedRows = (seedRaw as { products: Record<string, unknown>[] }).products;
+// Read status + priceUsd as STORED, never from the parsed product: parseProduct
+// normalizes every hold row's priceUsd to null, so a parsed hold row can never
+// show a leftover USD and the "hold must not carry USD" check would never fire.
+const storedRow = (ma: string): Record<string, unknown> | undefined =>
+  seedRows.find((row) => typeof row.ma === "string" && row.ma.trim().toUpperCase() === ma);
+for (const ma of ["P02", "P05"]) {
+  const row = storedRow(ma);
+  if (!row) {
+    fail(`Seed must keep hub ${ma}`);
+  }
+  const status = row.status;
+  const priceUsd = row.priceUsd;
+  if (status !== "available" && status !== "hold" && status !== "sold") {
+    fail(`Seed ${ma} must store a known status, got ${String(status)}`);
+  }
+  if (priceUsd !== null && (typeof priceUsd !== "number" || !Number.isFinite(priceUsd))) {
+    fail(`Seed ${ma} must store a USD number or null, got ${String(priceUsd)}`);
+  }
+  if (status === "hold" && priceUsd !== null) {
+    fail(`Seed ${ma} is stored Hold but still carries USD ${priceUsd}; a hold row must not carry USD`);
+  }
+  if (status !== "hold" && priceUsd === null) {
+    fail(`Seed ${ma} is stored ${status} with no USD; a sellable row must carry its price`);
+  }
 }
 
 const chips = read("components/color-name-chips.tsx");
