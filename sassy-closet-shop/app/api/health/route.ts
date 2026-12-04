@@ -2,9 +2,11 @@ import { NextResponse } from "next/server";
 import { inspectCatalogIntegrity, isCatalogCorruptError } from "@/lib/catalog-integrity";
 import { CATALOG_SCHEMA, KNOWN_SEED_MAS } from "@/lib/catalog-contract";
 import { inspectBlobStoreHealth, readLiveCatalogRecord } from "@/lib/catalog-store";
+import { isOffLiveSell } from "@/lib/held-incomplete";
+import { canonicalMaSpelling } from "@/lib/ma";
 import { catalogPublicSafety } from "@/lib/public-safety";
 import { catalogSourceOk, publicShopHealth, SHOP_HEALTH_HEADERS, shopHealthError } from "@/lib/shop-health";
-import { shopVisibleProducts } from "@/lib/site-settings";
+import { isShopVisibleStatus, shopVisibleProducts } from "@/lib/site-settings";
 
 export const dynamic = "force-dynamic";
 
@@ -25,9 +27,12 @@ export async function GET() {
   const schemaOk = record.document.schema === CATALOG_SCHEMA;
   const publicSafety = catalogPublicSafety(record.document.products);
   const shopFacing = shopVisibleProducts(record.document.products);
-  const shopFacingOk = shopFacing.every(
-    (product) => product.status === "hold" || product.status === "available",
+  // shopVisibleProducts already drops held mãs, so this reads the catalog.
+  const heldLiveOk = !record.document.products.some(
+    (product) => isShopVisibleStatus(product.status) && isOffLiveSell(product.ma),
   );
+  const s06 = shopFacing.find((product) => canonicalMaSpelling(product.ma) === "S06");
+  const s06Ok = s06 !== undefined && s06.status === "available" && s06.priceUsd === 25;
   const hubMessageReady = KNOWN_SEED_MAS.filter((ma) =>
     shopFacing.some((product) => product.ma === ma),
   ).length;
@@ -39,7 +44,8 @@ export async function GET() {
       publicSafety.ok &&
       integrity.duplicates.length === 0 &&
       integrity.officialAlphabet.length === 0 &&
-      shopFacingOk &&
+      heldLiveOk &&
+      s06Ok &&
       hubMessageReady === KNOWN_SEED_MAS.length,
     schema: record.document.schema,
     reading: record.source,
