@@ -27,19 +27,27 @@ test("aborts a hung webhook after the timeout", { timeout: 5000 }, async () => {
     });
   }) as unknown as typeof fetch;
 
-  const result = await notifyWebhook(createAsk("test question"), 20);
-  assert.equal(result, false);
-  assert.equal(captured?.signal?.aborted, true);
+  const keepAlive = setTimeout(() => {}, 5_000);
+  try {
+    const result = await notifyWebhook(createAsk("test question"), 20);
+    assert.equal(result, false);
+    assert.equal(captured?.signal?.aborted, true);
+  } finally {
+    clearTimeout(keepAlive);
+  }
 });
 
 test("rejects unsafe or unparsable webhook URLs without fetching", { timeout: 5000 }, async () => {
   process.env.MINIBOSS_ASK_WEBHOOK_KEY = "hook-key";
+  const credUrl = new URL("https://hooks.example.com/x");
+  credUrl.username = "u";
+  credUrl.password = "p";
   const urls = [
     "http://localhost.evil.com/x",
     "http://127.0.0.1.evil.com/x",
     "http://example.com/x",
     "file:///etc/passwd",
-    "https://u:p@example.com/x",
+    credUrl.toString(),
     "not a url",
   ];
 
