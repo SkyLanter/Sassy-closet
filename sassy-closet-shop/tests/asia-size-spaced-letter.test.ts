@@ -29,6 +29,11 @@ test("catalog load keeps the joined size and the stored price", () => {
   assert.equal(loaded.ma, "A01");
 });
 
+test("a leading digit is not joined into a double size", () => {
+  assert.deepEqual(parseAsiaSizes(["12 XL"]), ["XL"]);
+  assert.deepEqual(parseAsiaSizes(["42 XL"]), ["XL"]);
+});
+
 test("a plain letter, a Taobao note, and a shoe range stay as they are", () => {
   assert.deepEqual(parseAsiaSizes(["S", "M", "XL", "2XL", "XXL"]), ["S", "M", "XL", "2XL"]);
   assert.deepEqual(parseAsiaSizes(["S 建议80-90斤"]), ["S"]);

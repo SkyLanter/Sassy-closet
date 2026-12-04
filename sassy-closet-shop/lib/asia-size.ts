@@ -52,9 +52,9 @@ export function parseAsiaSizes(raw: unknown): ShopSize[] {
     // A space or hyphen must not leave the shorter letter (XL or L).
     const upper = rawText
       .toUpperCase()
-      .replace(/3[\s-]+XL\b/g, "3XL")
-      .replace(/2[\s-]+XL\b/g, "2XL")
-      .replace(/2[\s-]+XS\b/g, "2XS")
+      .replace(/\b3[\s-]+XL\b/g, "3XL")
+      .replace(/\b2[\s-]+XL\b/g, "2XL")
+      .replace(/\b2[\s-]+XS\b/g, "2XS")
       .replace(/\bX[\s-]+L\b/g, "XL")
       .replace(/\bX[\s-]+S\b/g, "XS");
     // Drop only a letter that is the US size ("US M", "M (US)", "美码 M").
