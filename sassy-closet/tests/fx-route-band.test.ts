@@ -26,7 +26,7 @@ type RejectedCase = {
   expectedError: RegExp;
 };
 
-const BAND_ERROR = /5–10 ¥ \/ 1 USD/;
+const BAND_ERROR = /Tỷ giá phải nằm trong khoảng/;
 const POSITIVE_ERROR = /Tỷ giá phải là số dương/;
 
 async function withTemp(fn: (tmp: string) => Promise<void>) {
@@ -98,7 +98,7 @@ const INVALID_INPUT_CASES: RejectedCase[] = [
 
 const ALL_REJECTED_CASES: RejectedCase[] = [...OUT_OF_BAND_CASES, ...INVALID_INPUT_CASES];
 
-test("POST /api/fx accepts and saves rates within the inclusive 5–10 ¥ / 1 USD band", async () => {
+test("POST /api/fx accepts and saves CNY per USD rates within the inclusive 5 to 10 band", async () => {
   for (const rate of [6.723, 5, 10, 6.71]) {
     await withTemp(async (tmp) => {
       const res = await postFxRoute(fxRequest({ usd_cny: rate }));
@@ -119,7 +119,7 @@ test("POST /api/fx accepts and saves rates within the inclusive 5–10 ¥ / 1 US
   }
 });
 
-test("POST /api/fx rejects out-of-band rates with 400 naming the 5–10 ¥ / 1 USD band", async () => {
+test("POST /api/fx rejects out-of-band CNY per USD rates with 400 naming the 5 to 10 band", async () => {
   await withTemp(async () => {
     for (const item of OUT_OF_BAND_CASES) {
       const res = await postFxRoute(item.makeRequest());
