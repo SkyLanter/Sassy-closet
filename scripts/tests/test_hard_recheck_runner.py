@@ -92,6 +92,45 @@ def test_failing_pytest_fails_but_others_run(fake):
     assert doc["result"] == "FAIL"
 
 
+# Names scored by hard_recheck.sh when the file exists. Kept in sync with GUARDS.
+GUARD_FILES = (
+    "test_safety_gate_coverage.py",
+    "test_no_digit_literal_stdout_asserts.py",
+    "test_held_never_list_parity.py",
+    "test_ma_normalization_parity.py",
+)
+
+
+def test_failing_pytest_does_not_mark_present_guards_pass(fake):
+    """A failed pytest must not print PASS on guard rows that are present.
+
+    The run already fails via the pytest step. Guard rows used to stay PASS
+    whenever the log lacked a per-file FAILED line, which hides a bad pytest.
+    """
+    repo, base, env = fake
+    for name in GUARD_FILES:
+        path = repo / "scripts" / "tests" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("# present so the guard row is scored\n")
+    (repo / "FAIL_PYTEST").write_text("x")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "fail")
+    r = run(repo, base, env, "--json")
+    assert r.returncode != 0
+    assert "HARD RECHECK: FAIL" in r.stdout
+    doc = json.loads((latest(repo) / "summary.json").read_text())
+    by = {s["step"]: s for s in doc["steps"]}
+    assert by["pytest"]["status"] == "FAIL"
+    for name in GUARD_FILES:
+        step = by[f"guard:{name}"]
+        assert step["status"] == "FAIL", r.stdout
+    guard_lines = [line for line in r.stdout.splitlines() if "guard:" in line]
+    assert len(guard_lines) == len(GUARD_FILES)
+    for line in guard_lines:
+        assert " PASS " not in line, line
+        assert " FAIL " in line, line
+
+
 def test_missing_node_modules_skips(fake):
     repo, base, env = fake
     shutil.rmtree(repo / "sassy-closet" / "node_modules")

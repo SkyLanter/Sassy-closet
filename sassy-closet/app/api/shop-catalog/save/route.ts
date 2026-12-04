@@ -19,7 +19,15 @@ export async function POST(request: Request) {
   if (!selected.ok) {
     return shopAdminJson({ ok: false, error: selected.error }, 503);
   }
-  const result = await saveShopCatalogProduct(selected.port, body);
+  let result: Awaited<ReturnType<typeof saveShopCatalogProduct>>;
+  try {
+    result = await saveShopCatalogProduct(selected.port, body);
+  } catch {
+    return shopAdminJson(
+      { ok: false, error: "Shop catalog storage could not be reached.", blobWritten: false },
+      503,
+    );
+  }
   if (!result.ok) {
     return shopAdminJson(
       {

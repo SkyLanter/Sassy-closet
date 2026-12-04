@@ -89,9 +89,9 @@ test("lib/shop-catalog applyShopCatalogPatch: same hit and S06 $25 verdict", () 
       for (const asked of all(ma)) {
         const tag = `${JSON.stringify(stored)}/${JSON.stringify(asked)}`;
         const ok = applyShopCatalogPatch(catalogWith(stored), { ma: asked, [key]: LOCK }, "t");
-        eq(ok.ok, true, `hit ${tag} ${ok.ok ? "" : ok.error}`);
+        eq(ok.ok, !isHeldIncompleteMa(ma), `hit ${tag} ${ok.ok ? "" : ok.error}`);
         const off = applyShopCatalogPatch(catalogWith(stored), { ma: asked, [key]: OFF }, "t");
-        eq(off.ok, ma !== S06, `S06 lock ${tag}`);
+        eq(off.ok, ma !== S06 && !isHeldIncompleteMa(ma), `S06 lock ${tag}`);
       }
       eq(applyShopCatalogPatch(catalogWith(stored), { ma: "K99", [key]: LOCK }, "t").ok, false, "miss stays miss");
     }
