@@ -40,6 +40,15 @@ export function categorySectionId(type: MaLetter): string {
   return `looks-${categorySlug(type)}`;
 }
 
+/** Looks-board hash (`#looks-dam` or `looks-dam`) → category. `#featured-collection` and any other hash are not a category. */
+export function categoryFromHash(hash: string): MaLetter | null {
+  const id = hash.trim().replace(/^#/, "");
+  if (!id.startsWith("looks-")) {
+    return null;
+  }
+  return categoryFromSlug(id.slice("looks-".length));
+}
+
 /**
  * In-page hash while the continuous catalog is on screen.
  * Other pages keep the real `/c/<slug>` URL, with the same hash so the landing scroll is exact.
