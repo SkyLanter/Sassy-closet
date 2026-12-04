@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import stat
 import subprocess
 from pathlib import Path
@@ -210,10 +211,11 @@ def test_runner_refuses_when_npm_is_absent(tmp_path: Path) -> None:
     )
     bindir = tmp_path / "bin"
     bindir.mkdir()
-    git = bindir / "git"
-    git.symlink_to("/usr/bin/git")
+    (bindir / "git").symlink_to(shutil.which("git"))
+    (bindir / "dirname").symlink_to(shutil.which("dirname"))
     got = subprocess.run(
         ["/bin/bash", str(repo / "scripts" / "run_hard_recheck_ci.sh")],
+        cwd=repo,
         capture_output=True,
         text=True,
         check=False,
