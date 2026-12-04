@@ -106,7 +106,7 @@ def test_ma_labels_use_the_catalog_row_for_that_code() -> None:
 
 def test_size_letters_before_ma_do_not_hide_the_price() -> None:
     catalog = {"A07": CatalogPrice("A07", Decimal("26"), "26")}
-    caption = Caption("size-letters", "Có size S M L 2 màu\nMã A07\nGiá: $30")
+    caption = Caption("size-letters", "Có size S M L2 màu\nMã A07\nGiá: $30")
     result = compare_prices([caption], catalog)
     assert [
         (item.caption_id, item.ma, item.excerpt, item.caption_usd, item.catalog_usd)
@@ -114,7 +114,7 @@ def test_size_letters_before_ma_do_not_hide_the_price() -> None:
     ] == [
         ("size-letters", "A07", "$30", "30", "26"),
     ]
-    assert caption.text == "Có size S M L 2 màu\nMã A07\nGiá: $30"
+    assert caption.text == "Có size S M L2 màu\nMã A07\nGiá: $30"
 
 
 def test_size_line_is_not_a_price() -> None:
@@ -154,7 +154,7 @@ def test_padded_s06_caption_is_compared_to_the_catalog_lock() -> None:
     wrong = Caption("padded", "Mã S006\nGiá: $30")
     short = Caption("short", "Mã S6\nGiá: $25")
     hidden = Caption("later", "Mã A100 Mã S06\nGiá: $30")
-    noise = Caption("digits", "Mã K12345\nGiá: $99")
+    noise = Caption("digits", "Mã S00006\nGiá: $99")
     stuck = Caption("letter", "Mã S06B\nGiá: $30")
     result = compare_prices([wrong, short, hidden, noise, stuck], catalog)
     assert [(item.caption_id, item.ma, item.caption_usd) for item in result.findings] == [
@@ -171,7 +171,7 @@ def test_single_digit_and_bare_line_ma_are_flagged() -> None:
         Caption("short-wrong", "Mã S6\nGiá: $30"),
         Caption("padded-bare", "S006\nGiá: $30"),
         Caption("after-skipped", "A100\nS06\nGiá: $30"),
-        Caption("size-letters", "Size S M L 2 màu\nMã S06\nGiá: $30"),
+        Caption("size-letters", "Size S M L2 màu\nMã S06\nGiá: $30"),
     ]
     result = compare_prices(captions, catalog)
     assert [(item.caption_id, item.ma, item.caption_usd) for item in result.findings] == [
