@@ -5,6 +5,8 @@ import Image from "next/image";
 import { BLUSH_BLUR } from "@/lib/image-placeholder";
 import { shouldOptimizeImage } from "@/lib/image-hosts";
 
+export const LOOK_PHOTO_QUALITY = 90;
+
 export function LookPhoto({
   src,
   alt,
@@ -55,6 +57,7 @@ export function LookPhoto({
         alt={alt}
         fill
         sizes={sizes}
+        quality={LOOK_PHOTO_QUALITY}
         priority={priority}
         fetchPriority={imagePriority}
         loading={priority ? "eager" : "lazy"}
@@ -74,6 +77,7 @@ export function LookPhoto({
       width={width}
       height={height}
       sizes={sizes}
+      quality={LOOK_PHOTO_QUALITY}
       priority={priority}
       fetchPriority={imagePriority}
       loading={priority ? "eager" : "lazy"}
