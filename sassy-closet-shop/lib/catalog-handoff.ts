@@ -1,6 +1,7 @@
 import { applyHubColorNames } from "@/lib/hub-import";
 import { applyRecordedHubSourceLink, recordedHubSourceLink } from "@/lib/hub-source-links";
 import { CATALOG_SCHEMA, KNOWN_SEED_MAS, isKnownSeedMa } from "@/lib/catalog-contract";
+import { canonicalMaSpelling } from "@/lib/ma";
 import { assertHandoffExportText } from "@/lib/handoff-json";
 import { catalogProductsInOrder } from "@/lib/sell-contract";
 import { asCatalogDocument, parseCatalogDocument, toCatalogDocumentJson } from "@/lib/product-parse";
@@ -29,9 +30,16 @@ function rawHasSettings(raw: unknown): boolean {
   return typeof raw === "object" && raw !== null && "settings" in raw && raw.settings != null;
 }
 
+/** A2 and A02 are one mã. Store the canonical spelling before any ma-keyed lookup. */
+function withCanonicalMa(product: Product): Product {
+  const ma = canonicalMaSpelling(product.ma);
+  return product.ma === ma ? product : { ...product, ma };
+}
+
 /**
  * Overlay kit / official catalog.v1 onto the live shop document.
  * Replace updates matching mãs (and keeps live extras). Merge is the same overlay plus new incoming extras.
+ * Matching uses canonicalMaSpelling, and the kept row is stored that way (A02, not A2).
  * Empty kit titles do not wipe shop copy. OneDrive photo paths are already dropped in parse.
  */
 export function applyCatalogHandoff(
@@ -40,13 +48,14 @@ export function applyCatalogHandoff(
   mode: "replace" | "merge",
   settings: SiteSettings,
 ): CatalogDocument {
-  const sanitized = applyHubColorNames(incoming.products);
-  const liveByMa = new Map(live.products.map((product) => [product.ma, product]));
+  const liveProducts = live.products.map(withCanonicalMa);
+  const sanitized = applyHubColorNames(incoming.products.map(withCanonicalMa));
+  const liveByMa = new Map(liveProducts.map((product) => [product.ma, product]));
   const incomingByMa = new Map(sanitized.map((product) => [product.ma, product]));
   const order: string[] = [];
 
   if (mode === "merge") {
-    for (const product of live.products) {
+    for (const product of liveProducts) {
       if (!order.includes(product.ma)) {
         order.push(product.ma);
       }
@@ -67,7 +76,7 @@ export function applyCatalogHandoff(
         order.push(product.ma);
       }
     }
-    for (const product of live.products) {
+    for (const product of liveProducts) {
       if (!order.includes(product.ma) && !isKnownSeedMa(product.ma)) {
         order.push(product.ma);
       }
