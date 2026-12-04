@@ -60,6 +60,9 @@ def load_held(root, held=None):
     d = json.loads(p.read_text(encoding="utf-8"))
     if isinstance(d, list):
         return sorted({norm_ma(m) for m in d} - {""})
+    # Legacy auto-list shape: {"Z003": {...}} uses the keys as mãs.
+    if isinstance(d, dict) and not isinstance(d.get("heldIncomplete"), list):
+        return sorted({norm_ma(m) for m in d} - {""})
     payload = d
     if isinstance(d, dict) and "neverList" not in d and isinstance(d.get("heldIncomplete"), list):
         payload = {**d, "neverList": []}

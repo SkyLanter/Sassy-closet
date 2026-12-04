@@ -33,8 +33,7 @@ def test_variant_spellings_match(tmp_path):
 
 def test_override_still_works(tmp_path):
     r = _root(tmp_path, ["X01"])
-    alt = tmp_path / "alt.json"
-    alt.write_text(json.dumps({"heldIncomplete": ["Z003"], "neverList": []}))
+    alt = tmp_path / "alt.json"; alt.write_text(json.dumps({"Z003": {}}))
     assert hpe.load_held(r, alt) == ["Z03"]
 
 
