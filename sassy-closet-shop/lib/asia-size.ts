@@ -34,6 +34,14 @@ export function isShopSize(value: string): value is ShopSize {
   return isAsiaSizeLetter(value) || isEuShoeSize(value);
 }
 
+/** One catalog cell may list several sizes: "S / L", "S, M", "38,36". */
+function sizeCellTokens(item: string | number): string[] {
+  return String(item)
+    .split(/[,;/|]+/)
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+}
+
 export function parseAsiaSizes(raw: unknown): ShopSize[] {
   if (raw === undefined || raw === null) {
     return [];
@@ -47,32 +55,39 @@ export function parseAsiaSizes(raw: unknown): ShopSize[] {
     if (typeof item !== "string" && typeof item !== "number") {
       continue;
     }
-    const rawText = String(item).trim();
-    const upper = rawText.toUpperCase();
-    // Drop only a letter that is the US size ("US M", "M (US)", "美码 M").
-    // A US note on a different value ("S (US 2-4)") still yields the Asia letter.
-    if (asiaLetterIsUsSize(upper)) {
+    if (typeof item === "string" && asiaLetterIsUsSize(item.trim().toUpperCase())) {
       continue;
     }
-    // Asia main: accept exact letters OR extract from Taobao "S 建议80-90斤" / "M女【…】" / "XXL"
-    const asiaMatch = upper.match(ASIA_LETTER_RE) ?? upper.match(ASIA_LETTER_WORD_RE);
-    let next: ShopSize | null = null;
-    if (asiaMatch) {
-      let letter = asiaMatch[1];
-      if (letter === "XXS") letter = "2XS";
-      if (letter === "XXL" || letter === "3XL") letter = "2XL";
-      if (isAsiaSizeLetter(letter)) {
-        next = letter;
+    for (const rawText of sizeCellTokens(item)) {
+      const upper = rawText.toUpperCase();
+      // Drop only a letter that is the US size ("US M", "M (US)", "美码 M").
+      // A US note on a different value ("S (US 2-4)") still yields the Asia letter.
+      if (asiaLetterIsUsSize(upper)) {
+        continue;
       }
-    } else if (isEuShoeSize(rawText.replace(/[^0-9]/g, ""))) {
-      // Footwear secondary only — never invent US
-      next = rawText.replace(/[^0-9]/g, "") as ShopSize;
+      // Asia main: accept exact letters OR extract from Taobao "S 建议80-90斤" / "M女【…】" / "XXL"
+      const asiaMatch = upper.match(ASIA_LETTER_RE) ?? upper.match(ASIA_LETTER_WORD_RE);
+      let next: ShopSize | null = null;
+      if (asiaMatch) {
+        let letter = asiaMatch[1];
+        if (letter === "XXS") letter = "2XS";
+        if (letter === "XXL" || letter === "3XL") letter = "2XL";
+        if (isAsiaSizeLetter(letter)) {
+          next = letter;
+        }
+      } else if (
+        /^(?:EU\s*)?\d{2}\s*码?$/i.test(rawText.trim()) &&
+        isEuShoeSize(rawText.replace(/[^0-9]/g, ""))
+      ) {
+        // Footwear secondary only — never invent US
+        next = rawText.replace(/[^0-9]/g, "") as ShopSize;
+      }
+      if (!next || seen.has(next)) {
+        continue;
+      }
+      seen.add(next);
+      sizes.push(next);
     }
-    if (!next || seen.has(next)) {
-      continue;
-    }
-    seen.add(next);
-    sizes.push(next);
   }
   return sizes;
 }
