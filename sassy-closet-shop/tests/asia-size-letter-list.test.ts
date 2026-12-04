@@ -28,6 +28,13 @@ test("catalog load keeps every listed size and the stored price", () => {
   assert.equal(loaded.ma, "A01");
 });
 
+test("US multi-size cells drop as a whole and notes do not fabricate shoe sizes", () => {
+  assert.deepEqual(parseAsiaSizes(["US M/L"]), []);
+  assert.deepEqual(parseAsiaSizes(["US S, M"]), []);
+  assert.deepEqual(parseAsiaSizes(["S, 40kg"]), ["S"]);
+  assert.deepEqual(parseAsiaSizes(["M / 38cm"]), ["M"]);
+});
+
 test("a single Taobao note and a spaced shoe range stay one cell", () => {
   assert.deepEqual(parseAsiaSizes(["S 建议80-90斤", "M 建议90-100斤"]), ["S", "M"]);
   assert.deepEqual(parseAsiaSizes(["36 -37(适合平时35-36码)"]), []);

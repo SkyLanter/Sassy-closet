@@ -55,6 +55,9 @@ export function parseAsiaSizes(raw: unknown): ShopSize[] {
     if (typeof item !== "string" && typeof item !== "number") {
       continue;
     }
+    if (typeof item === "string" && asiaLetterIsUsSize(item.trim().toUpperCase())) {
+      continue;
+    }
     for (const rawText of sizeCellTokens(item)) {
       const upper = rawText.toUpperCase();
       // Drop only a letter that is the US size ("US M", "M (US)", "美码 M").
@@ -72,7 +75,10 @@ export function parseAsiaSizes(raw: unknown): ShopSize[] {
         if (isAsiaSizeLetter(letter)) {
           next = letter;
         }
-      } else if (isEuShoeSize(rawText.replace(/[^0-9]/g, ""))) {
+      } else if (
+        /^(?:EU\s*)?\d{2}\s*码?$/i.test(rawText.trim()) &&
+        isEuShoeSize(rawText.replace(/[^0-9]/g, ""))
+      ) {
         // Footwear secondary only — never invent US
         next = rawText.replace(/[^0-9]/g, "") as ShopSize;
       }
