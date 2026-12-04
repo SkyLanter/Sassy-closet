@@ -12,14 +12,14 @@ const LIVE = path.join("data", "live-catalog.json");
 // No Blob/KV/Vercel/Upstash config reaches the child, so it can only see the
 // throwaway tree. Extra entries (e.g. VERCEL=1) are added per test.
 function childEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = {};
+  const env: Record<string, string | undefined> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (/^(BLOB_|KV_|VERCEL|UPSTASH_)/.test(key)) {
       continue;
     }
     env[key] = value;
   }
-  return { ...env, NODE_OPTIONS: "", ...extra };
+  return { ...env, NODE_OPTIONS: "", ...extra } as unknown as NodeJS.ProcessEnv;
 }
 
 // The script and the @/ alias resolve from process.cwd(), so run it in a copy
