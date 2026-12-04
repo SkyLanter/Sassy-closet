@@ -547,7 +547,7 @@ def test_live_fetch_uses_freshness_parsers_and_skips_taobao(monkeypatch) -> None
             if url.endswith("/S06"):
                 html = (
                     '<script type="application/ld+json">'
-                    '{"@type":"Product","offers":{"price":"25.00","priceCurrency":"USD"}}'
+                    '{"@type":"Product","sku":"S06","offers":{"price":"25.00","priceCurrency":"USD"}}'
                     "</script>"
                 )
                 return HttpResult(200, html.encode(), {}, None)

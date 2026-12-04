@@ -252,7 +252,8 @@ def _list_price_column(headers: list[str]) -> int | None:
     return None
 
 
-def parse_pdp_price(html: str) -> Decimal | None:
+def parse_pdp_price(html: str, ma: str | None = None) -> Decimal | None:
+    """First JSON-LD offer, or the Product whose sku is `ma` when a mã is given."""
     for block in re.findall(
         r'<script[^>]*type=["\']application/ld\+json["\'][^>]*>(.*?)</script>',
         html,
@@ -262,31 +263,54 @@ def parse_pdp_price(html: str) -> Decimal | None:
             payload = json.loads(block)
         except json.JSONDecodeError:
             continue
-        found = _find_offer_price(payload)
+        found = _find_offer_price(payload, ma)
         if found is not None:
             return found
     return None
 
 
-def _find_offer_price(payload: object) -> Decimal | None:
+def _jsonld_type_names(value: object) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, list):
+        return [item for item in value if isinstance(item, str)]
+    return []
+
+
+def _product_sku_matches(payload: dict[str, object], ma: str) -> bool:
+    if "Product" not in _jsonld_type_names(payload.get("@type")):
+        return False
+    return norm_ma(payload.get("sku")) == norm_ma(ma)
+
+
+def _direct_offer_price(payload: dict[str, object]) -> tuple[bool, Decimal | None]:
+    """(price key present, parsed USD). A present key that does not parse is (True, None)."""
+    offers = payload.get("offers")
+    if isinstance(offers, dict) and "price" in offers:
+        return True, parse_usd(offers.get("price"))
+    if isinstance(offers, list):
+        for offer in offers:
+            if isinstance(offer, dict) and "price" in offer:
+                return True, parse_usd(offer.get("price"))
+    return False, None
+
+
+def _find_offer_price(payload: object, ma: str | None = None) -> Decimal | None:
     if isinstance(payload, list):
         for item in payload:
-            found = _find_offer_price(item)
+            found = _find_offer_price(item, ma)
             if found is not None:
                 return found
         return None
     if not isinstance(payload, dict):
         return None
-    offers = payload.get("offers")
-    if isinstance(offers, dict) and "price" in offers:
-        return parse_usd(offers.get("price"))
-    if isinstance(offers, list):
-        for offer in offers:
-            if isinstance(offer, dict) and "price" in offer:
-                return parse_usd(offer.get("price"))
+    if ma is None or _product_sku_matches(payload, ma):
+        present, price = _direct_offer_price(payload)
+        if present:
+            return price
     for value in payload.values():
         if isinstance(value, (dict, list)):
-            found = _find_offer_price(value)
+            found = _find_offer_price(value, ma)
             if found is not None:
                 return found
     return None
@@ -558,6 +582,16 @@ def evaluate(snapshot: Snapshot, policy: HeldPolicy | None = None) -> Report:
     guards: list[Guard] = []
     if not snapshot.origins:
         guards.append(Guard("pdp-hosts", False, "no PDP hosts configured"))
+    # Blob is always configured. An unreadable catalog fails closed.
+    # The hub stays optional.
+    if snapshot.blob_rows is None:
+        guards.append(
+            Guard(
+                "blob-source",
+                False,
+                snapshot.blob_state.detail or "Blob catalog unreadable",
+            )
+        )
     blob = _index(snapshot.blob_rows)
     hub = _index(snapshot.hub_rows)
     for code in _guard_codes(rules):
@@ -1207,7 +1241,7 @@ def _fetch_pdp(origin: str, ma: str) -> PdpView:
     status, body, error = _http_get(f"{origin}/m/{ma}")
     if error:
         return PdpView(None, None, error)
-    price = parse_pdp_price(body) if status == 200 else None
+    price = parse_pdp_price(body, ma) if status == 200 else None
     return PdpView(status, price, None)
 
 
