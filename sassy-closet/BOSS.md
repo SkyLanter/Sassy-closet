@@ -15,4 +15,3 @@
 - Incomplete Taobao mãs stay off the sell catalog: S14, A24, A25, S15, A26, K02, K03, K04, K05, V04, K06, V05, S16, S17, S18, S19, A27, A28, A29, H02, G01. Dataset and admin only (`data/held.json`).
 - Square Free = on-hand SoT. Never invent mã. Never Square Save from the site.
 - Production persistence: Vercel → Storage → Create **Blob** → **Private** → connect Production. Without this, redeploy wipes mã + photos. Verify: Lưu → Redeploy → mã still in export. See `README.md` Durable store.
-- Intake `store.json` / CSV ≠ sell `catalog.v1`. Never publish intake P05 `$23`. Shop Hold stays Hold until Boss says otherwise.
