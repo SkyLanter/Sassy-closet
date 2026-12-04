@@ -47,7 +47,7 @@ def _healthy():
         "/api/ma/S06": (200, '{"code":"S06"}', ROBOTS),
         "/api/export": (200, "ma\n", ROBOTS),
         "/api/health": (200, '{"reading":"blob","blob":{"readable":true}}'),
-        "/m/S06": (200, "<p>$25</p>"),
+        "/m/S06": (200, '<script type="application/ld+json">{"@type":"Product","sku":"S06","offers":{"@type":"Offer","priceCurrency":"USD","price":"25.00"}}</script><p>$25</p>'),
     }
     for m in ("A01", "A02", "S01", "P01"):
         r[f"/m/{m}"] = (200, "ok")

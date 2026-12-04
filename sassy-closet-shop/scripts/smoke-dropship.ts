@@ -36,7 +36,17 @@ for (const product of seed.products) {
     fail(`Seed ${product.ma} must default to dropship`);
   }
   if (product.sourceLink !== null) {
-    fail(`Seed ${product.ma} invented a sourceLink`);
+    try {
+      const recorded = parseSourceLink(product.sourceLink, product.ma);
+      if (!recorded) {
+        fail(`Seed ${product.ma} sourceLink is not a recorded Taobao URL`);
+      }
+    } catch {
+      fail(`Seed ${product.ma} sourceLink is not a recorded Taobao URL`);
+    }
+  }
+  if (shopSafeProduct(product).sourceLink !== null) {
+    fail(`Shopper payload must hide ${product.ma} sourceLink`);
   }
   const copy = `${product.descriptionEn} ${product.descriptionVn}`;
   if (customerOpsVoiceHit(copy)) {
@@ -83,8 +93,31 @@ if (shopVisibleLooks([photoLessA03]).some((look) => look.ma === "A03")) {
 if (!shopVisibleProducts([photoLessA03]).some((product) => product.ma === "A03")) {
   fail("Admin catalog may still keep a photo-less extra");
 }
-if (shopVisibleLooks(seed.products).some((look) => look.ma === "D02")) {
-  fail("Do not invent D02 as a shop look — D02 is editorial hero only");
+const seedD02 = seed.products.find((product) => product.ma === "D02");
+if (!seedD02 || toShopLook(seedD02).images.length === 0) {
+  fail("Seed D02 must have its own photos");
+}
+const d02PriceUsd = shopSafeProduct(seedD02).priceUsd;
+if (
+  !shopVisibleProducts(seed.products).some(
+    (product) => product.ma === "D02" && product.priceUsd === d02PriceUsd,
+  )
+) {
+  fail("Seed D02 must list in shopVisibleProducts at the catalog USD");
+}
+if (
+  !shopVisibleLooks(seed.products).some(
+    (look) => look.ma === "D02" && look.priceUsd === d02PriceUsd,
+  )
+) {
+  fail("Seed D02 must list in shopVisibleLooks at the catalog USD");
+}
+if (
+  shopVisibleLooks(seed.products.filter((product) => product.ma !== "D02")).some(
+    (look) => look.ma === "D02",
+  )
+) {
+  fail("Do not invent a D02 look when the catalog has none");
 }
 
 if (warehouseVoiceError("One unique top on hand.", "Áo.", "dropship") !== WAREHOUSE_ON_HAND_ERROR) {
@@ -113,8 +146,14 @@ if (
 ) {
   fail("Stored hub description must stay; seed copy fills a blank and does not replace Blob");
 }
-if (cleanedP02.status !== "hold" || cleanedP02.priceUsd !== null) {
-  fail("Copy overlay must not flip P02 off Hold internally");
+const seedP02 = seed.products.find((product) => product.ma === "P02");
+if (
+  !cleanedP02 ||
+  !seedP02 ||
+  cleanedP02.status !== seedP02.status ||
+  cleanedP02.priceUsd !== seedP02.priceUsd
+) {
+  fail("Copy overlay must not change P02 status or the catalog USD");
 }
 
 const seedA01 = seed.products.find((product) => product.ma === "A01");
@@ -146,22 +185,22 @@ const extraOps = overlayCustomerStockVoice({
     ...seed.products,
     {
       ...seedA01,
-      ma: "A03",
+      ma: "A99",
       titleEn: "Top",
       titleVn: "Áo",
-      descriptionEn: "One unique top. Message A03 to order — sourced after you inbox.",
-      descriptionVn: "Áo độc bản. Nhắn tin A03 để đặt.",
+      descriptionEn: "One unique top. Message A99 to order — sourced after you inbox.",
+      descriptionVn: "Áo độc bản. Nhắn tin A99 để đặt.",
     },
   ],
 });
-const cleanedA03 = extraOps.products.find((product) => product.ma === "A03");
-if (!cleanedA03 || cleanedA03.descriptionEn !== "" || cleanedA03.descriptionVn !== "") {
+const cleanedA99 = extraOps.products.find((product) => product.ma === "A99");
+if (!cleanedA99 || cleanedA99.descriptionEn !== "" || cleanedA99.descriptionVn !== "") {
   fail("Extra mãs with invented unique/ops copy must overlay to a blank description");
 }
-if (/unique|listed |độc bản|sourced after/i.test(`${cleanedA03.descriptionEn} ${cleanedA03.descriptionVn}`)) {
+if (/unique|listed |độc bản|sourced after/i.test(`${cleanedA99.descriptionEn} ${cleanedA99.descriptionVn}`)) {
   fail("Blanked extra copy must not keep filler words");
 }
-if (listedLookDescriptionEn("A03") !== "" || listedLookDescriptionVn("A03") !== "") {
+if (listedLookDescriptionEn("A99") !== "" || listedLookDescriptionVn("A99") !== "") {
   fail("Do not invent listed-look filler for extras");
 }
 
@@ -307,8 +346,8 @@ if (customerOpsVoiceHit(note ?? "ok") && note) {
 }
 const ld = productJsonLd(hold);
 const offer = ld.offers as { price?: string; availability?: string };
-if (offer.price) {
-  fail("Hold JSON-LD must not invent USD");
+if (!hold.priceUsd || offer.price !== hold.priceUsd.toFixed(2)) {
+  fail("P02 JSON-LD must publish the catalog USD");
 }
 if (offer.availability) {
   fail("Hold JSON-LD must not print availability / PreOrder / InStock");
@@ -338,8 +377,14 @@ if (/\$23/.test(statusNote(hold))) {
 }
 
 const p05 = seed.products.find((product) => product.ma === "P05");
-if (!p05 || p05.status !== "hold" || p05.priceUsd !== null || hold.status !== "hold" || hold.priceUsd !== null) {
-  fail("P02 and P05 must stay Hold with no USD");
+if (
+  !p05 ||
+  p05.status !== "available" ||
+  p05.priceUsd !== 25 ||
+  hold.status !== "available" ||
+  hold.priceUsd !== 25
+) {
+  fail("P02 and P05 must stay available at the catalog $25");
 }
 
 const availableNote = statusNote(priced);

@@ -236,7 +236,7 @@ def _header_map(headers: object) -> dict[str, str]:
 
 def parse_home_prices(html: str) -> dict[str, Decimal | None]:
     found: dict[str, Decimal | None] = {}
-    for match in _HOME_PRICE_RE.finditer(html):
+    for match in _HOME_PRICE_RE.finditer(html.replace('\\"', '"')):
         ma = match.group("ma").upper()
         raw = match.group("price")
         price = None if raw == "null" else parse_usd(raw)
@@ -414,7 +414,7 @@ def fetch_night(day: str, *, check_images: bool = False) -> dict[str, object]:
     for code in codes:
         pdp[code] = {}
         for origin in SELL_ORIGINS:
-            pdp[code][origin] = _pdp_cell_from_http(http_get(f"{origin}/m/{code}"))
+            pdp[code][origin] = _pdp_cell_from_http(http_get(f"{origin}/m/{code}"), code)
     homes: dict[str, dict[str, object]] = {}
     for origin in SELL_ORIGINS:
         first = http_get(origin)
@@ -533,7 +533,7 @@ def _findings(night: Night, policy: HeldPolicy) -> tuple[list[Finding], list[Fin
     for item in _home_problems(live_prices, night):
         findings.append(Finding("sell", "home-price", item))
     ops = _ops_held(night.intake, blob_prices)
-    omitted = [ma for ma in ops if ma not in policy.held and ma != Q02]
+    omitted = [ma for ma in ops if ma not in policy.held]
     if omitted:
         warnings.append(
             Finding(
@@ -548,16 +548,6 @@ def _findings(night: Night, policy: HeldPolicy) -> tuple[list[Finding], list[Fin
         if ma in policy.held:
             continue
         _ops_held_findings(ma, night, blob_prices, hub_prices, findings)
-    if _q02_live(night, blob_prices, hub_prices):
-        findings.append(Finding("data", "q02-live", "Q02 is on Blob, hub, or a sell PDP"))
-    elif Q02 in {row.ma for row in night.intake}:
-        warnings.append(
-            Finding(
-                "warn",
-                "W-q02",
-                "Q02 is in intake and is not on sell. It stays held until Boss approves.",
-            )
-        )
     if _intake_lags(live_prices, {row.ma: row for row in night.intake}):
         warnings.append(
             Finding(
@@ -777,15 +767,28 @@ def _render_markdown(
     lines.extend(
         [
             "",
-            "## Held, and Q02",
+            "## Held",
             "",
             "mã | blob | hub | sell PDP | intake | result",
-            "--- | --- | --- | --- | ---",
+            "--- | --- | --- | --- | --- | ---",
         ]
     )
-    held_rows = list(dict.fromkeys([*policy.held, *ops_held, Q02]))
+    held_rows = list(dict.fromkeys([*policy.held, *ops_held]))
     for ma in held_rows:
         lines.append(_held_row(ma, night, hub_prices, intake_index))
+    if Q02 not in held_rows and Q02 not in live_prices:
+        lines.extend(
+            [
+                "",
+                "## Q02",
+                "",
+                "Normal mã (Boss 2026-10-12), not held. Absent today, so a 404 is the expected PASS.",
+                "",
+                "mã | blob | hub | sell PDP | intake | result",
+                "--- | --- | --- | --- | --- | ---",
+                _held_row(Q02, night, hub_prices, intake_index),
+            ]
+        )
     lines.extend(
         [
             "",
@@ -1239,7 +1242,7 @@ def _live_codes(products: object, forms: object) -> list[str]:
     codes = set(policy.held)
     codes.update(policy.never_list)
     codes.add(S06)
-    codes.add(Q02)
+    codes.add(Q02)  # fetch /m/Q02 so today's absent 404 is observed; not a held claim
     if isinstance(products, list):
         for item in products:
             if isinstance(item, dict) and isinstance(item.get("ma"), str):
@@ -1302,11 +1305,11 @@ def _intake_block_from_http(result: HttpResult) -> dict[str, object]:
     return {"state": "ok", "detail": f"{len(submissions)} forms", "submissions": submissions}
 
 
-def _pdp_cell_from_http(result: HttpResult) -> dict[str, object]:
+def _pdp_cell_from_http(result: HttpResult, code: str) -> dict[str, object]:
     if result.error:
         return {"status": None, "error": result.error}
     html = result.body.decode("utf-8", errors="replace")
-    price = parse_pdp_price(html) if result.status == 200 else None
+    price = parse_pdp_price(html, code) if result.status == 200 else None
     return {"status": result.status, "price_usd": money_text(price)}
 
 
@@ -1441,9 +1444,7 @@ def _held_row(
     form = intake_index.get(ma)
     intake = "no form" if form is None else "staged"
     if on_blob == "absent" and on_hub in {"absent", "skip"} and pdp == "404":
-        result = "PASS unpublished" if ma != Q02 else "Observed 404. Not a never-list requirement."
-    elif ma == Q02 and on_blob == "absent" and pdp == "404":
-        result = "Observed 404. Not a never-list requirement."
+        result = "PASS unpublished"
     else:
         result = "CHECK"
     return " | ".join([ma, on_blob, on_hub, pdp, intake, result])
