@@ -83,12 +83,34 @@ def test_midnight_fail_shows_recorded_counts_not_zero_fails():
     assert "Secret Title Should Not Copy" not in text
 
 
+def test_midnight_fail_adds_waiting_on_you_line():
+    text = d.build(
+        {
+            "overall": "FAIL",
+            "sellCount": 42,
+            "blobCount": 40,
+            "heldCount": 21,
+            "intakeCount": 60,
+            "s06Usd": 25,
+            "notes": "BOSS_PRIVATE_NOTE",
+        },
+        None, {}, None, None, "pass", "pass", "2000-01-01",
+        meta_status={"ig": ("pass", ""), "fb": ("pass", "")},
+        decisions=False,
+    )
+    waiting = text.split("Waiting on you:", 1)[1].split("\n\n", 1)[0]
+    assert waiting.strip() == "- Midnight QC failed."
+    assert "BOSS_PRIVATE_NOTE" not in text
+    assert "Midnight QC: FAIL; fail details in summary.json notes; second pass not recorded." in text
+
+
 def test_midnight_pass_has_no_fail_details():
     qc = {"overall": "PASS", "sellCount": 42, "heldCount": 21, "blobCount": 40, "s06Usd": 25}
     text = _build(qc)
     assert "Midnight QC: PASS; second pass not recorded." in text
     assert "fail details" not in text
     assert "0 fail(s)" not in text
+    assert "- Midnight QC failed." not in text
 
 
 def test_midnight_omits_counts_that_were_not_recorded():

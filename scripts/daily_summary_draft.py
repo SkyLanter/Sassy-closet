@@ -430,6 +430,7 @@ def drafts_lines(tgz=None):
 def build(qc, cost, digest, gaps, proposal, meta_ig, meta_fb, date, flips=None, held_order=None,
           meta_status=None, meta_source=None, freshness=None, decisions=None, decisions_rel=None, luxubu=None, drafts=None):
     L = [f"Sassy Closet daily summary {date} (DRAFT, not sent)", ""]
+    midnight_fail = False
     if qc:
         # Legacy files carry counts/fails. Midnight QC writes overall plus sell/blob/held
         # counts and does not record a fail list. Anything else is not a known summary.
@@ -461,6 +462,7 @@ def build(qc, cost, digest, gaps, proposal, meta_ig, meta_fb, date, flips=None, 
             overall = str(qc.get("overall", "?")).upper()
             if overall not in {"PASS", "WARN", "FAIL"}:
                 overall = "UNKNOWN"
+            midnight_fail = overall == "FAIL"
             line = f"Midnight QC: {overall}"
             if overall == "FAIL":
                 line += "; fail details in summary.json notes"
@@ -572,6 +574,8 @@ def build(qc, cost, digest, gaps, proposal, meta_ig, meta_fb, date, flips=None, 
             L.append(f"- No price suggestion possible yet (missing input): {', '.join(need)}"); n += 1
     if ig != "pass" or fb != "pass":
         L.append("- Meta sign-in/recheck for the side not at PASS"); n += 1
+    if midnight_fail:
+        L.append("- Midnight QC failed."); n += 1
     if n == 0:
         L.append("- Nothing.")
     if decisions is not False:
