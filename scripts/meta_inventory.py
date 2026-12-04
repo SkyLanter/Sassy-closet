@@ -7,7 +7,7 @@ cost-free daily-inputs/v1 snapshot (export_daily_inputs.py). Flags:
   * no_ma          post has no mã (e.g. an uncaptioned reel)
   * held_promoted  post's mã is on the held list
   * duplicate      more than one post for the same mã on the same platform
-  * live_no_post   live mã with no post on a platform (per platform)
+  * live_no_post   live mã (not held / never-list) with no post on a platform (per platform)
   * missing_gia    post with a mã but caption_lint says Giá missing/malformed
   * caption_lint   any other caption_lint FAIL/WARN reason, passed through
 
@@ -111,7 +111,7 @@ def reconcile(posts: list[dict], live: dict[str, float], known: set[str],
                           "ids": [x["id"] for x in ps], "urls": [x["url"] for x in ps],
                           "detail": f"{len(ps)} posts for {ma} on {plat}"})
 
-    for ma in sorted(live):
+    for ma in sorted(set(live) - held - never):
         for plat in platforms:
             if (ma, plat) not in by_key:
                 flags.append({"flag": "live_no_post", "action": ACTION, "ma": ma, "platform": plat,
