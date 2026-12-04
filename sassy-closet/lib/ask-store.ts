@@ -105,25 +105,51 @@ export function publicAsk(record: AskRecord): {
   return body;
 }
 
-export async function notifyWebhook(record: AskRecord): Promise<boolean> {
+/** Only https, or http on exact loopback hosts, and never with embedded credentials. */
+function allowedWebhookUrl(raw: string): URL | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (parsed.username || parsed.password) return null;
+  if (parsed.protocol === "https:") return parsed;
+  if (
+    parsed.protocol === "http:" &&
+    (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1")
+  ) {
+    return parsed;
+  }
+  return null;
+}
+
+export async function notifyWebhook(record: AskRecord, timeoutMs = 8_000): Promise<boolean> {
   const url = process.env.MINIBOSS_ASK_WEBHOOK_URL?.trim();
   const key = process.env.MINIBOSS_ASK_WEBHOOK_KEY?.trim();
   if (!url || !key) return false;
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      authorization: `Bearer ${key}`,
-      "x-miniboss-ask-key": key,
-    },
-    body: JSON.stringify({
-      id: record.id,
-      question: record.question,
-      catalog: intakeCatalog(),
-    }),
-    redirect: "manual",
-  });
-  return response.ok;
+  const parsed = allowedWebhookUrl(url);
+  if (!parsed) return false;
+  try {
+    const response = await fetch(parsed.toString(), {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${key}`,
+        "x-miniboss-ask-key": key,
+      },
+      body: JSON.stringify({
+        id: record.id,
+        question: record.question,
+        catalog: intakeCatalog(),
+      }),
+      redirect: "manual",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
 }
 
 /** A parsed JSON body that can be read as an object. Arrays, null, and scalars are not. */
