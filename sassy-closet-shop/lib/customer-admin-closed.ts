@@ -21,6 +21,15 @@ export function customerAdminApiClosed(): NextResponse | null {
   );
 }
 
+/**
+ * Server actions in app/admin/actions.ts answer this before doing anything.
+ * The admin pages already 404; an action id must not write the catalog either.
+ * The `null` branch is unused, so action bodies stay typechecked (same as the API).
+ */
+export function customerAdminActionClosed(): { ok: false; error: string } | null {
+  return { ok: false, error: "Not found." };
+}
+
 export type CustomerAdminProxyDecision = "continue" | "not-found";
 
 /** Pages and admin APIs 404. POST /api/admin/revalidate stays, and checks a secret. */
