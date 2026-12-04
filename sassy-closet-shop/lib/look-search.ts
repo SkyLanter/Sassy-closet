@@ -43,9 +43,23 @@ export const SHOP_SEARCH_HEADER = "x-sassy-q";
 
 const SHOP_SEARCH_MAX = 80;
 
+/** Longest query text the results bar and the empty state echo. */
+export const SEARCH_QUOTE_MAX = 40;
+
 /** Cap at 80 UTF-16 units without leaving a lone high surrogate (split emoji). */
 function capSearch(text: string): string {
   const cut = text.slice(0, SHOP_SEARCH_MAX);
+  const last = cut.charCodeAt(cut.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
+}
+
+/**
+ * The query echoed back in “Đang hiện …” / “Không thấy …” copy. It keeps the
+ * 40-unit cap but never on the high half of a surrogate pair: a lone surrogate
+ * paints as U+FFFD, so a query cut mid-emoji showed a broken glyph.
+ */
+export function searchQuoteText(query: string): string {
+  const cut = query.trim().slice(0, SEARCH_QUOTE_MAX);
   const last = cut.charCodeAt(cut.length - 1);
   return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
 }

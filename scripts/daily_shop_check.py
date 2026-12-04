@@ -189,9 +189,12 @@ def judge_snapshot(snap: dict) -> dict:
     s06 = next((i for i in items if i["ma"] == "S06" and i.get("live")), None)
     if s06 and s06.get("sellUsd") != S06_LOCK:
         fail.append(f"S06 off ${S06_LOCK} lock: {s06.get('sellUsd')}")
-    nop = [i["ma"] for i in items if i.get("live") and not i.get("sellUsd")]
+    # A hold row shows no $ by design. Old snapshots have no "hold" key and behave as before.
+    nop = [i["ma"] for i in items if i.get("live") and not i.get("hold") and not i.get("sellUsd")]
     if nop:
         warn.append("live mã without $ price: " + ", ".join(nop))
+    if not any(i["ma"] == "S06" and i.get("live") for i in items):
+        warn.append(f"no live S06 row in snapshot (S06 should be live at ${S06_LOCK})")
     live = sum(1 for i in items if i.get("live"))
     held = sum(1 for i in items if i.get("held"))
     return _section("snapshot_rules", fail, warn,
