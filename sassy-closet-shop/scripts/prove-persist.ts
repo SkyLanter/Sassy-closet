@@ -1,4 +1,5 @@
-import { copyFile, unlink } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import {
   createMemoryBlobPort,
@@ -236,18 +237,13 @@ async function proveLocalFile(seed: CatalogDocument, extraMa: string): Promise<v
     return;
   }
 
-  const livePath = path.join(process.cwd(), "data", "live-catalog.json");
-  const backupPath = `${livePath}.persist-bak`;
-  let hadLive = false;
+  // localCatalogPath() joins process.cwd() at call time. A temp cwd keeps this
+  // smoke off the shop's data/live-catalog.json.
+  const scratch = await mkdtemp(path.join(tmpdir(), "prove-persist-"));
+  const previousCwd = process.cwd();
   try {
-    await copyFile(livePath, backupPath);
-    hadLive = true;
-  } catch {
-    hadLive = false;
-  }
-
-  try {
-    await unlink(livePath).catch(() => undefined);
+    await mkdir(path.join(scratch, "data"));
+    process.chdir(scratch);
 
     const before = await readLiveCatalogDocument();
     if (toCatalogDocumentJson(before) !== toCatalogDocumentJson(seed)) {
@@ -283,19 +279,18 @@ async function proveLocalFile(seed: CatalogDocument, extraMa: string): Promise<v
       fail(`Local round-trip lost Edit ${extraMa} identity`);
     }
   } finally {
-    if (hadLive) {
-      await copyFile(backupPath, livePath);
-      await unlink(backupPath).catch(() => undefined);
-    } else {
-      await unlink(livePath).catch(() => undefined);
-      await unlink(backupPath).catch(() => undefined);
+    try {
+      process.chdir(previousCwd);
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
     }
   }
 }
 
 async function proveLiveBlobIfConfigured(seed: CatalogDocument): Promise<void> {
-  if (!process.env.BLOB_READ_WRITE_TOKEN?.trim()) {
-    console.log("live Blob skip (no BLOB_READ_WRITE_TOKEN in this environment)");
+  const token = process.env.BLOB_READ_WRITE_TOKEN?.trim() ?? "";
+  if (!process.argv.includes("--live-blob") || token.length === 0) {
+    console.log("live Blob skip (pass --live-blob to probe)");
     return;
   }
   const port = createVercelBlobPort();
