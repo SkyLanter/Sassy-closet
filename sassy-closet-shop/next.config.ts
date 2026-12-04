@@ -14,7 +14,9 @@ const nextConfig: NextConfig = {
     // Remote catalog hosts are a plain <img> (shouldOptimizeImage): each
     // catalog write changes ?v= and would otherwise re-process every photo.
     formats: ["image/webp"],
-    deviceSizes: [375, 430, 640, 768, 1024, 1280, 1536],
+    // Allowlist must include the quality used in look-photo.tsx, or /_next/image returns 400.
+    qualities: [75, 90],
+    deviceSizes: [375, 430, 640, 768, 1024, 1280, 1536, 1920, 2048, 2560, 3840],
     imageSizes: [64, 72, 96, 128, 256, 384],
     // Catalog covers are cache-busted with ?v=. A custom pathname (not the
     // default "**" + empty search) is what lets next/image accept that query.

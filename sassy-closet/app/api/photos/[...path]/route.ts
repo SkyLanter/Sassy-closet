@@ -20,6 +20,6 @@ export async function GET(
     return NextResponse.json({ error: "Không thấy ảnh." }, { status: 404 });
   }
   return new NextResponse(new Uint8Array(photo.bytes), {
-    headers: { "content-type": photo.type },
+    headers: { "content-type": photo.type, "X-Content-Type-Options": "nosniff" },
   });
 }

@@ -85,6 +85,11 @@ export async function notifyIntakeDatasetSyncWebhook(
     const url = readWebhookUrl();
     const key = readWebhookKey();
     if (!url || !key) return;
+    // Boss decision (keep): on an update whose resolved sell changed, skip the
+    // immediate dataset-sync POST. The receiver is outside this repo and may treat
+    // any update as a signal to re-read the row, so a sell change must not go out
+    // on this path. Sell is already omitted from update payloads (see
+    // buildIntakeDatasetSyncPayload); the Grok Bot poll backup still catches up later.
     if (previous && event === "update" && resolvedSell(previous) !== resolvedSell(row)) {
       return;
     }
@@ -99,6 +104,12 @@ export async function notifyIntakeDatasetSyncWebhook(
       return;
     }
 
+    const refusal = refusedDatasetSyncUrl(url);
+    if (refusal) {
+      logFailure(event, row.ma, refusal);
+      return;
+    }
+
     const payload = buildIntakeDatasetSyncPayload(event, row);
     const response = await fetch(url, {
       method: "POST",
@@ -108,6 +119,7 @@ export async function notifyIntakeDatasetSyncWebhook(
         "X-Automation-Key": key,
       },
       body: JSON.stringify(payload),
+      redirect: "manual",
       signal: AbortSignal.timeout(INTAKE_DATASET_SYNC_TIMEOUT_MS),
     });
     if (!response.ok) {
@@ -120,6 +132,24 @@ export async function notifyIntakeDatasetSyncWebhook(
 
 function readWebhookUrl(): string {
   return process.env.INTAKE_DATASET_SYNC_WEBHOOK_URL?.trim() ?? "";
+}
+
+/**
+ * https, or http only on localhost / 127.0.0.1. Anything else is refused
+ * before the body or Authorization header is built.
+ */
+function refusedDatasetSyncUrl(raw: string): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return "INTAKE_DATASET_SYNC_WEBHOOK_URL is not a URL.";
+  }
+  const local = parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
+  if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && local)) {
+    return "INTAKE_DATASET_SYNC_WEBHOOK_URL must be https.";
+  }
+  return null;
 }
 
 function readWebhookKey(): string {

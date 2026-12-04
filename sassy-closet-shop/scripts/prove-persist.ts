@@ -1,4 +1,5 @@
-import { copyFile, unlink } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import {
   createMemoryBlobPort,
@@ -10,7 +11,8 @@ import {
 } from "../lib/blob-catalog";
 import { catalogFieldDiffs, roundTripMismatchError } from "../lib/catalog-roundtrip";
 import { emptyFitCm } from "../lib/asia-size";
-import { CATALOG_SCHEMA, catalogBlobPath, catalogKvKey } from "../lib/catalog-contract";
+import { nextMaForLetter } from "../lib/ma";
+import { CATALOG_SCHEMA, KNOWN_SEED_MAS, catalogBlobPath, catalogKvKey } from "../lib/catalog-contract";
 import {
   createVercelBlobPort,
   getCatalogStorageInfo,
@@ -85,9 +87,9 @@ async function proveMemoryBlob(seed: CatalogDocument): Promise<void> {
   }
 }
 
-function kitProveA03(): Product {
+function kitProveExtra(ma: string): Product {
   return {
-    ma: "A03",
+    ma,
     type: "A",
     titleEn: "Kit prove top",
     titleVn: "Áo",
@@ -105,17 +107,17 @@ function kitProveA03(): Product {
   };
 }
 
-async function proveA03ExtraRoundTrip(seed: CatalogDocument): Promise<void> {
-  const extra = kitProveA03();
+async function proveExtraRoundTrip(seed: CatalogDocument, extraMa: string): Promise<void> {
+  const extra = kitProveExtra(extraMa);
   const document = asCatalogDocument([...seed.products, extra], seed.settings, seed.siteId, "2026-09-10T05:00:00.000Z");
   const port = createMemoryBlobPort();
   const written = await writeCatalogToBlobPort(port, document);
-  const a03 = written.products.find((product) => product.ma === "A03");
-  if (!a03 || a03.titleEn !== "Kit prove top" || a03.titleVn !== "Áo") {
-    fail("Memory blob must round-trip Edit A03 identity");
+  const added = written.products.find((product) => product.ma === extraMa);
+  if (!added || added.titleEn !== "Kit prove top" || added.titleVn !== "Áo") {
+    fail(`Memory blob must round-trip Edit ${extraMa} identity`);
   }
   if (toCatalogDocumentJson(written) !== toCatalogDocumentJson(document)) {
-    fail("A03 extra catalog JSON must be stable under Blob write/read");
+    fail(`${extraMa} extra catalog JSON must be stable under Blob write/read`);
   }
 }
 
@@ -228,25 +230,20 @@ async function proveBlobMismatchNamesFields(seed: CatalogDocument): Promise<void
   }
 }
 
-async function proveLocalFile(seed: CatalogDocument): Promise<void> {
+async function proveLocalFile(seed: CatalogDocument, extraMa: string): Promise<void> {
   const info = getCatalogStorageInfo();
   if (info.backend !== "local") {
     console.log(`local persist skip (backend=${info.backend})`);
     return;
   }
 
-  const livePath = path.join(process.cwd(), "data", "live-catalog.json");
-  const backupPath = `${livePath}.persist-bak`;
-  let hadLive = false;
+  // localCatalogPath() joins process.cwd() at call time. A temp cwd keeps this
+  // smoke off the shop's data/live-catalog.json.
+  const scratch = await mkdtemp(path.join(tmpdir(), "prove-persist-"));
+  const previousCwd = process.cwd();
   try {
-    await copyFile(livePath, backupPath);
-    hadLive = true;
-  } catch {
-    hadLive = false;
-  }
-
-  try {
-    await unlink(livePath).catch(() => undefined);
+    await mkdir(path.join(scratch, "data"));
+    process.chdir(scratch);
 
     const before = await readLiveCatalogDocument();
     if (toCatalogDocumentJson(before) !== toCatalogDocumentJson(seed)) {
@@ -258,7 +255,7 @@ async function proveLocalFile(seed: CatalogDocument): Promise<void> {
         ...seed.products.map((product) =>
           product.ma === "A01" ? { ...product, titleEn: "Top — persist-probe" } : product,
         ),
-        kitProveA03(),
+        kitProveExtra(extraMa),
       ],
       seed.settings,
     );
@@ -277,24 +274,23 @@ async function proveLocalFile(seed: CatalogDocument): Promise<void> {
     if (!a01 || a01.titleEn !== "Top — persist-probe") {
       fail("Live write must keep a stored hub title; seed copy must not replace it");
     }
-    const a03 = roundtrip.products.find((product) => product.ma === "A03");
-    if (!a03 || a03.titleEn !== "Kit prove top" || a03.titleVn !== "Áo") {
-      fail("Local round-trip lost Edit A03 identity");
+    const extra = roundtrip.products.find((product) => product.ma === extraMa);
+    if (!extra || extra.titleEn !== "Kit prove top" || extra.titleVn !== "Áo") {
+      fail(`Local round-trip lost Edit ${extraMa} identity`);
     }
   } finally {
-    if (hadLive) {
-      await copyFile(backupPath, livePath);
-      await unlink(backupPath).catch(() => undefined);
-    } else {
-      await unlink(livePath).catch(() => undefined);
-      await unlink(backupPath).catch(() => undefined);
+    try {
+      process.chdir(previousCwd);
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
     }
   }
 }
 
 async function proveLiveBlobIfConfigured(seed: CatalogDocument): Promise<void> {
-  if (!process.env.BLOB_READ_WRITE_TOKEN?.trim()) {
-    console.log("live Blob skip (no BLOB_READ_WRITE_TOKEN in this environment)");
+  const token = process.env.BLOB_READ_WRITE_TOKEN?.trim() ?? "";
+  if (!process.argv.includes("--live-blob") || token.length === 0) {
+    console.log("live Blob skip (pass --live-blob to probe)");
     return;
   }
   const port = createVercelBlobPort();
@@ -312,12 +308,15 @@ async function main() {
   if (seed.schema !== CATALOG_SCHEMA || seed.version !== 1) {
     fail("Seed document must be catalog.v1");
   }
-  if (seed.products.length !== 10) {
-    fail(`Seed must have 10 mãs, got ${seed.products.length}`);
+  const seedMas = seed.products.map((product) => product.ma);
+  if (seedMas.slice(0, KNOWN_SEED_MAS.length).join(",") !== KNOWN_SEED_MAS.join(",")) {
+    fail(`Seed must open with the hub ten, got ${seedMas.slice(0, KNOWN_SEED_MAS.length).join(" ")}`);
   }
   for (const product of seed.products) {
     assertCanonicalProduct(product);
   }
+  // The probe mã must be free: the seed already stores A03 and later extras.
+  const extraMa = nextMaForLetter("A", seedMas);
   assertCanonicalSerializedCatalog(toCatalogDocumentJson(seed));
 
   const parsedAgain = parseCatalogDocument(JSON.parse(toCatalogDocumentJson(seed)) as unknown);
@@ -335,8 +334,8 @@ async function main() {
   await proveStaleBlobGetRecovers(seed);
   await proveStaleUpdatedAtStillReceipts(seed);
   await proveBlobMismatchNamesFields(seed);
-  await proveA03ExtraRoundTrip(seed);
-  await proveLocalFile(seed);
+  await proveExtraRoundTrip(seed, extraMa);
+  await proveLocalFile(seed, extraMa);
   await proveLiveBlobIfConfigured(seed);
 
   console.log("persist smoke ok", {

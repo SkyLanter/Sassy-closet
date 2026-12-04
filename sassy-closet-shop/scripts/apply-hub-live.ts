@@ -12,6 +12,7 @@ import {
 import { asCatalogDocument } from "../lib/product-parse";
 import { siteId } from "../lib/site-runtime";
 import type { CatalogDocument, Product } from "../lib/types";
+import { assertApplyAndBlob } from "./lib/apply-guard";
 
 /** Copy the hub ten from seed into the sell catalog. Never writes Excel / intake. */
 export function hubIncomingFromSeed(seed: CatalogDocument): CatalogDocument {
@@ -117,28 +118,24 @@ export async function commitHubCatalog<T>(
 }
 
 async function main(): Promise<void> {
+  const hubIncoming = hubIncomingFromSeed(getSeedDocument());
+  const stored = await readStoredCatalogRecord();
+  if (!process.argv.includes("--apply")) {
+    console.log(
+      `Dry run: catalog source is ${stored?.source ?? "missing"}. Would copy ${hubIncoming.products.length} hub mãs.`,
+    );
+    console.log("Dry run: pass --apply");
+    return;
+  }
+  // Refuses a missing stored catalog and kv/local/seed sources (no local bootstrap).
+  assertApplyAndBlob(process.argv, stored?.source);
+  if (!stored) {
+    throw new Error("Refusing to write: catalog source is missing, not blob");
+  }
+
   const storage = getCatalogStorageInfo();
   if (!storage.canWrite) {
     throw new Error("Live catalog is not writable.");
-  }
-
-  const hubIncoming = hubIncomingFromSeed(getSeedDocument());
-  const stored = await readStoredCatalogRecord();
-  if (!stored) {
-    if (storage.backend === "blob" || storage.backend === "kv") {
-      throw new Error(
-        "Refusing hub copy: Blob/KV configured but no stored catalog. Do not stamp seed floor over live.",
-      );
-    }
-    const written = await commitHubCatalog(hubIncoming, null, writeLiveCatalogDocument);
-    console.log(
-      `hub live catalog bootstrapped backend=${written.backend} sha=${written.catalogSha} count=${written.document.products.length}`,
-    );
-    return;
-  }
-
-  if (stored.source === "seed") {
-    throw new Error("Refusing hub copy from seed-only read — would wipe live Blob margins.");
   }
 
   const liveA01 = stored.document.products.find((product) => product.ma === "A01");
