@@ -278,7 +278,7 @@ function resolveLocalPhoto(photosRoot: string, rel: string): string | null {
   const safe = sanitizePhotoRel(rel);
   const file = path.resolve(photosRoot, safe);
   const root = photosRoot.endsWith(path.sep) ? photosRoot : photosRoot + path.sep;
-  if (file !== photosRoot && !file.startsWith(root)) return null;
+  if (!file.startsWith(root)) return null;
   return file;
 }
 
