@@ -30,6 +30,7 @@ export function readShopRevalidateConfig():
 
 export async function callShopRevalidate(
   fetchImpl: typeof fetch = fetch,
+  timeoutMs = 8_000,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const config = readShopRevalidateConfig();
   if (!config.ok) {
@@ -45,6 +46,8 @@ export async function callShopRevalidate(
       },
       body: "{}",
       cache: "no-store",
+      redirect: "manual",
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {
     return { ok: false, error: "Shop revalidate could not be reached." };
