@@ -179,13 +179,6 @@ def check_single(job: dict, root: Path, now: datetime, days: int) -> dict:
     return _result(job, last, [], stale, half, today, note="single file: only the latest day is visible")
 
 
-def aware_utc(value: datetime) -> datetime:
-    """Treat a timezone-naive instant as UTC. Aware values stay as given."""
-    if value.tzinfo is None:
-        return value.replace(tzinfo=timezone.utc)
-    return value
-
-
 def check_state(job: dict, root: Path, now: datetime, days: int) -> dict:
     today, _ = _today(job, now)
     p = root / job["pattern"]

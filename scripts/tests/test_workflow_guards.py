@@ -395,20 +395,6 @@ def test_default_public_held_is_unchanged() -> None:
     assert bdd.DEFAULT_PUBLIC_HELD == ("S14", "A24", "A25")
 
 
-def test_aware_utc_keeps_naive_as_utc_and_does_not_shift_aware() -> None:
-    naive = run_gap_check.aware_utc(datetime.fromisoformat("2026-10-21T18:00:00"))
-    assert naive.tzinfo is not None
-    assert naive.astimezone(timezone.utc) == datetime(2026, 10, 21, 18, 0, tzinfo=timezone.utc)
-    now = datetime.fromisoformat(HEARTBEAT_NOW)
-    assert now - naive == timedelta(minutes=30)
-    utc = datetime.fromisoformat("2026-10-21T18:00:00+00:00")
-    pdt = datetime.fromisoformat("2026-10-21T11:00:00-07:00")
-    pst = datetime.fromisoformat("2026-10-21T10:00:00-08:00")
-    assert run_gap_check.aware_utc(utc).astimezone(timezone.utc) == utc
-    assert run_gap_check.aware_utc(pdt).astimezone(timezone.utc) == utc
-    assert run_gap_check.aware_utc(pst).astimezone(timezone.utc) == utc
-
-
 @pytest.mark.parametrize(
     "stamp",
     [
