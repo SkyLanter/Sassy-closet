@@ -146,20 +146,12 @@ function runAfterResponse(task: () => Promise<void> | void): void {
   }
 }
 
-/**
- * Drop shop views of the live catalog after a write.
- * Admin / current-page revalidate + warm run AFTER the response so a Server
- * Action on /admin/new cannot die behind RSC #441.
- * Dynamic segments must pass `"page"` — `revalidatePath("/m/[ma]")` alone is a miss.
- */
-export async function refreshShop(...mas: string[]): Promise<string[]> {
+function planShopRefresh(mas: string[]): { targets: string[]; publicPaths: string[] } {
   const targets = uniqueMas(mas.length > 0 ? mas : [...KNOWN_SEED_MAS]);
-  const publicPaths = publicPathsForMas(targets);
-  try {
-    markShopStale(targets);
-  } catch (error) {
-    console.error("Shop revalidate after write failed.", error);
-  }
+  return { targets, publicPaths: publicPathsForMas(targets) };
+}
+
+function scheduleShopFollowUp(targets: string[], publicPaths: string[]): void {
   runAfterResponse(async () => {
     try {
       markAdminStale(targets);
@@ -168,5 +160,31 @@ export async function refreshShop(...mas: string[]): Promise<string[]> {
     }
     await warmShopPaths(publicPaths);
   });
+}
+
+/**
+ * Drop shop views of the live catalog after a write.
+ * `markShopStale` errors propagate. The revalidate route uses this.
+ * Dynamic segments must pass `"page"` — `revalidatePath("/m/[ma]")` alone is a miss.
+ */
+export async function refreshShopStrict(...mas: string[]): Promise<string[]> {
+  const { targets, publicPaths } = planShopRefresh(mas);
+  markShopStale(targets);
+  scheduleShopFollowUp(targets, publicPaths);
   return publicPaths;
+}
+
+/**
+ * Admin saves keep today's swallow: a failed shop revalidate is logged and the
+ * after() warm still runs so a Server Action on /admin/new cannot die behind RSC #441.
+ */
+export async function refreshShop(...mas: string[]): Promise<string[]> {
+  try {
+    return await refreshShopStrict(...mas);
+  } catch (error) {
+    console.error("Shop revalidate after write failed.", error);
+    const { targets, publicPaths } = planShopRefresh(mas);
+    scheduleShopFollowUp(targets, publicPaths);
+    return publicPaths;
+  }
 }

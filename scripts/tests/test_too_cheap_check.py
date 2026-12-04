@@ -1,4 +1,5 @@
 import json
+import math
 from decimal import Decimal
 from pathlib import Path
 
@@ -108,6 +109,25 @@ def test_cli_writes_only_named_outputs(tmp_path: Path):
     assert s["outcome"] == "QUIET_OK" and s["writes"] == "none"
     assert s["counts"]["list-only"] == 1 and s["counts"]["locked"] == 1 and s["counts"]["skip-missing"] == 1
     assert "## List-only" in md.read_text()
+
+
+def test_load_live_null_or_missing_price_skips(tmp_path: Path):
+    live = tmp_path / "live.json"
+    live.write_text(json.dumps({"products": [
+        {"ma": "A01", "priceUsd": None},
+        {"ma": "S06", "priceUsd": 25},
+        {"ma": "A02"},
+    ]}))
+    prices = tc.load_live(live)
+    assert prices["S06"] == 25.0
+    assert math.isnan(prices["A01"]) and math.isnan(prices["A02"])
+    rows = {r.ma: r for r in tc.evaluate(prices, {}, POLICY)}
+    assert rows["A01"].decision == "skip-missing"
+    assert rows["A02"].decision == "skip-missing"
+    assert rows["S06"].decision == "locked"
+    summary = tc.summarize(list(rows.values()))
+    assert summary["counts"]["lock-drift"] == 0
+    assert all(item["ma"] != "S06" for item in summary["under_target"])
 
 
 def test_no_network_imports():

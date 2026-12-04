@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MaMark } from "@/components/ma-mark";
 import { useSiteSettings } from "@/components/site-settings";
 import { messengerHref } from "@/lib/messenger";
@@ -25,6 +25,16 @@ export function ShipDraftForm({
   const { facebookPageUrl } = useSiteSettings();
   const [fields, setFields] = useState<ShipDraftFields>(EMPTY_SHIP_DRAFT);
   const [copied, setCopied] = useState(false);
+  const copiedTimer = useRef<number | undefined>(undefined);
+  const mounted = useRef(false);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      window.clearTimeout(copiedTimer.current);
+    };
+  }, []);
 
   useEffect(() => {
     setFields(parseStoredShipDraft(window.sessionStorage.getItem(SHIP_DRAFT_STORAGE_KEY)));
@@ -87,8 +97,10 @@ export function ShipDraftForm({
           className="rounded-full border border-line px-4 py-2 text-xs uppercase tracking-[0.12em] text-ink hover:border-gold"
           onClick={async () => {
             await navigator.clipboard.writeText(message);
+            if (!mounted.current) return;
+            window.clearTimeout(copiedTimer.current);
             setCopied(true);
-            window.setTimeout(() => setCopied(false), 2000);
+            copiedTimer.current = window.setTimeout(() => setCopied(false), 2000);
           }}
         >
           {copied ? "Copied" : "Copy mã + address"}
