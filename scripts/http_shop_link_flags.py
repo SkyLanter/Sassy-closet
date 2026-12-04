@@ -177,10 +177,10 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError(f"Fixture not found: {fixture}")
         payload = json.loads(fixture.read_text(encoding="utf-8"))
         report = flag_http_shop_links(load_rows(payload))
+        markdown_path, _json_path = write_report(report, out_dir)
     except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as error:
         print(str(error), file=sys.stderr)
         return 2
-    markdown_path, _json_path = write_report(report, out_dir)
     print(f"HTTP shop link flags: {report.flag_count}")
     print(f"report: {markdown_path}")
     return 1 if report.flag_count else 0
@@ -266,7 +266,7 @@ def _md(value: str) -> str:
 
 def _reject_live(raw: str) -> None:
     text = raw.strip()
-    if "://" in text or text.lower().startswith("blob:"):
+    if "://" in text or text.startswith("//") or text.lower().startswith("blob:"):
         raise ValueError("fixtures only; refusing a URL")
     path = Path(raw).resolve()
     root = Path(__file__).resolve().parents[1]
@@ -274,6 +274,7 @@ def _reject_live(raw: str) -> None:
         root / "data",
         root / "sassy-closet-shop" / "data",
         root / "sassy-closet-shop" / "public" / "data",
+        root / "sassy-closet" / "data",
     )
     for ban in banned_roots:
         folder = ban.resolve()
