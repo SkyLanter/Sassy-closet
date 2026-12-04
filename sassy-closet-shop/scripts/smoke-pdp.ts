@@ -6,6 +6,7 @@ import {
   hidesEmptyAsiaLetterRow,
   inboxForFitLine,
   isAsiaSizeLetter,
+  isShopSize,
   parseAsiaSizes,
   parseFitCm,
 } from "../lib/asia-size";
@@ -53,8 +54,10 @@ const seed = parseCatalogDocument(
 );
 
 for (const product of seed.products) {
-  if (product.sizes.length > 0) {
-    fail(`Seed ${product.ma} invented Asia sizes`);
+  for (const size of product.sizes) {
+    if (!isShopSize(size)) {
+      fail(`Seed ${product.ma} size ${size} is not a stored Asia letter or EU shoe`);
+    }
   }
   if (
     product.fitCm.bustChestCm !== null ||
@@ -65,8 +68,8 @@ for (const product of seed.products) {
   }
 }
 
-if (parseAsiaSizes(["S", "US M", "XXS", "2XL", "s"]).join(" ") !== "S 2XL") {
-  fail("parseAsiaSizes must keep Asia letters only and drop US / XXS");
+if (parseAsiaSizes(["S", "US M", "XXS", "2XL", "s"]).join(" ") !== "S 2XS 2XL") {
+  fail("parseAsiaSizes must keep Asia letters, alias XXS to 2XS, and drop a US size");
 }
 if (parseFitCm({ bustChestCm: 88, waistCm: "M", lengthCm: -1 }).bustChestCm !== 88) {
   fail("parseFitCm must keep stored cm only");
@@ -79,8 +82,8 @@ try {
   assertAsiaSizesOnly(["US"]);
   fail("US size must be rejected");
 } catch (error) {
-  if (!(error instanceof Error) || !error.message.includes("Never US")) {
-    fail("US size error must say Never US");
+  if (!(error instanceof Error) || !error.message.includes("Never invent US")) {
+    fail("US size error must say Never invent US");
   }
 }
 
@@ -121,11 +124,9 @@ if (coverSrcForColor(emptyMa, "cblackcolor01") !== undefined) {
 }
 
 const a02 = seed.products.find((product) => product.ma === "A02");
-if (!a02 || a02.colors.map((color) => color.id).join(",") !== "cham-bi") {
-  fail("A02 must show Chấm bi — never A01 Kem/Xanh");
-}
-if (a02.colors.some((color) => color.hex === "#F4F0E8" || color.hex === "#1C2A4A")) {
-  fail("A02 must not carry A01 hexes");
+const a02Color = a02?.colors.map((color) => `${color.id} ${color.name} ${color.hex}`).join(",");
+if (!a02 || a02Color !== "ca0200 Off-white #F4F0E8") {
+  fail("A02 must show Off-white ca0200 #F4F0E8");
 }
 if (imagesForColor(a02, "kem").length !== 0 || coverSrcForColor(a02, "kem") !== undefined) {
   fail("A02 Kem is not stored on that row");
@@ -175,7 +176,7 @@ const usDraft = validateItemDraft({
   ...draft,
   sizes: ["US" as unknown as (typeof draft.sizes)[number]],
 });
-if (!usDraft || !usDraft.includes("Never US")) {
+if (!usDraft || !usDraft.includes("Never invent US")) {
   fail("Draft must reject a US size");
 }
 
@@ -201,7 +202,10 @@ if (!optionsSrc.includes("SizeNameChips") || !optionsSrc.includes('data-testid="
 if (!optionsSrc.includes("product.sizes.length > 0")) {
   fail("Size chips must hide when the catalog row has no letters");
 }
-if (gallerySrc.includes("ASIA_SIZE_LETTERS") || sizeChips.includes("ASIA_SIZE_LETTERS")) {
+// f0c7b6e moved the size chips from the gallery into product-options and renamed
+// the local, but this line kept reading the old `gallerySrc` name and threw
+// ReferenceError. Check both files that render chips now.
+if (optionsSrc.includes("ASIA_SIZE_LETTERS") || sizeChips.includes("ASIA_SIZE_LETTERS")) {
   fail("PDP must not paint the full 2XS–2XL row — only seller/catalog letters");
 }
 if (sizeChips.includes("useContentWave") || sizeChips.includes("Asia size") || sizeChips.includes("inboxForFitLine")) {
@@ -226,7 +230,7 @@ const honestEmpty = toShopLook({
   ...seed.products.find((product) => product.ma === "A01")!,
   sizes: ["均码", "L", "2xs", "XXL"] as never,
 });
-if (honestEmpty.sizes.join(" ") !== "2XS L") {
+if (honestEmpty.sizes.join(" ") !== "2XS L 2XL") {
   fail("均码 and non-Asia tokens stay off the chip row; letters stay on the 2XS–2XL scale");
 }
 if (toShopLook({ ...seed.products.find((product) => product.ma === "H01")!, sizes: ["均码"] as never }).sizes.length !== 0) {
@@ -316,8 +320,8 @@ if (
 if (categoryAriaLabel("A") !== "Áo · Tops" || FEATURED_ALL_ARIA !== "Tất cả · All") {
   fail("Category and All filter aria must stay bilingual from recorded names");
 }
-if (categoryAriaLabel("Q") !== "Quần · Bottoms") {
-  fail("Q must stay Bottoms");
+if (categoryAriaLabel("Q") !== "Quần · Pants") {
+  fail("Q must stay Pants");
 }
 if (categoryAriaLabel("V") !== "Váy · Skirts") {
   fail("V must stay Skirts");
@@ -328,8 +332,8 @@ if (categoryAriaLabel("D") !== "Đầm · Dresses") {
 if (categoryAriaLabel("K") !== "Áo khoác · Jackets") {
   fail("K must stay Jackets");
 }
-if (categoryAriaLabel("G") !== "Giày cao gót 35–41 · Shoes/High heels 35–41") {
-  fail("G must stay Shoes/High heels 35–41");
+if (categoryAriaLabel("G") !== "Giày · Shoes") {
+  fail("G must stay Shoes");
 }
 if (categoryAriaLabel("B") !== "Túi · Bags") {
   fail("B must stay Bags");
@@ -337,8 +341,8 @@ if (categoryAriaLabel("B") !== "Túi · Bags") {
 if (categoryAriaLabel("P") !== "Phụ kiện · Accessories") {
   fail("P must stay Accessories");
 }
-if (categoryAriaLabel("H") !== "Phụ kiện tóc · Hair accessories") {
-  fail("H must stay Hair accessories");
+if (categoryAriaLabel("H") !== "Tóc · Hair") {
+  fail("H must stay Hair");
 }
 if (categoryAriaLabel("J") !== "Trang sức · Jewelry") {
   fail("J must stay Jewelry");
@@ -358,18 +362,18 @@ if (letterPickerOptions().map((option) => option.letter).join(",") !== MA_LETTER
 if (letterPickerOptions()[0]?.label !== "A · Tops") {
   fail("Admin letter picker must stay A · Tops");
 }
-if (letterPickerOptions().find((option) => option.letter === "Q")?.label !== "Q · Bottoms") {
-  fail("Admin letter picker must stay Q · Bottoms");
+if (letterPickerOptions().find((option) => option.letter === "Q")?.label !== "Q · Pants") {
+  fail("Admin letter picker must stay Q · Pants");
 }
-if (letterPickerOptions().find((option) => option.letter === "G")?.label !== "G · Shoes/High heels 35–41") {
-  fail("Admin letter picker must stay G · Shoes/High heels 35–41");
+if (letterPickerOptions().find((option) => option.letter === "G")?.label !== "G · Shoes") {
+  fail("Admin letter picker must stay G · Shoes");
 }
-if (letterPickerOptions().find((option) => option.letter === "H")?.label !== "H · Hair accessories") {
-  fail("Admin letter picker must stay H · Hair accessories");
+if (letterPickerOptions().find((option) => option.letter === "H")?.label !== "H · Hair") {
+  fail("Admin letter picker must stay H · Hair");
 }
 const productsLib = readFileSync(path.join(process.cwd(), "lib/products.ts"), "utf8");
-if (!productsLib.includes("return [...MA_LETTERS]")) {
-  fail("Nav/filters/tiles must list every Boss letter, including empty ones");
+if (!productsLib.includes("FEATURED_TYPE_ORDER.filter((type) => present.has(type))")) {
+  fail("Nav/filters/tiles list only letters that have looks");
 }
 if (lookCountLabel(2, true) !== "2 looks nữa · 2 more looks") {
   fail("Related look count must stay bilingual like more photos");

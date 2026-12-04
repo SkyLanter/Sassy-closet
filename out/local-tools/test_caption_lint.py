@@ -1,9 +1,14 @@
-import json, subprocess, sys
+import importlib.util
+import json
+import subprocess
+import sys
 from pathlib import Path
-import caption_lint as cl
 
 HERE = Path(__file__).parent
 FX = HERE / "fixtures" / "captions"
+_spec = importlib.util.spec_from_file_location("local_tools_caption_lint", HERE / "caption_lint.py")
+cl = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(cl)
 PRICES = json.loads((FX / "prices.json").read_text())
 
 
@@ -40,6 +45,15 @@ def test_ma_no_accent_and_malformed_gia():
 
 def test_price_mismatch():
     assert codes("s06_wrong_price.txt") == {"GIA_MISMATCH"}
+
+
+def test_gia_conflict_when_values_differ():
+    assert "GIA_CONFLICT" in codes("s06_gia_conflict.txt")
+
+
+def test_same_gia_twice_is_not_a_conflict():
+    text = "Mã S06\nSize S\nGiá $25\nGiá $25\n"
+    assert "GIA_CONFLICT" not in {c for c, _ in cl.lint_text(text, PRICES)}
 
 
 def test_no_size():

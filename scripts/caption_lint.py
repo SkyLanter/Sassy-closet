@@ -47,7 +47,8 @@ import sys
 import unicodedata
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from held_policy import norm_ma
+from held_policy import load_held_policy, norm_ma
+from export_daily_inputs import LIVE_STATUSES
 
 ROOT = Path(__file__).resolve().parents[1]
 S06_LOCK = 25.0
@@ -230,10 +231,16 @@ def load_snapshot(path: Path) -> tuple[dict[str, float], set[str]]:
 
 
 def _finite(pairs) -> dict[str, float]:
-    """float() accepts "NaN"/"Infinity"; no price check can catch those, so drop them."""
+    """float() accepts "NaN"/"Infinity"; no price check can catch those, so drop them.
+    Also drop missing (None), bool and unreadable prices instead of crashing."""
     out = {}
     for k, v in pairs:
-        usd = float(v)
+        if not k or v is None or isinstance(v, bool):
+            continue
+        try:
+            usd = float(v)
+        except (TypeError, ValueError):
+            continue
         if math.isfinite(usd):
             out[k] = usd
     return out
@@ -243,7 +250,9 @@ def load_live(path: Path) -> dict[str, float]:
     """Legacy catalog snapshot: {products: [{ma, priceUsd}]} or {prices: {ma: usd}}."""
     data = json.loads(path.read_text(encoding="utf-8"))
     if isinstance(data, dict) and "products" in data:
-        return _finite((norm_ma(p["ma"]), p["priceUsd"]) for p in data["products"])
+        return _finite((norm_ma(p.get("ma")), p.get("priceUsd")) for p in data["products"]
+                       if isinstance(p, dict)
+                       and str(p.get("status") or "available").strip().lower() in LIVE_STATUSES)
     if isinstance(data, dict) and "prices" in data:
         return _finite((norm_ma(k), v) for k, v in data["prices"].items())
     raise ValueError(f"{path}: expected products[] or a prices map")
@@ -284,9 +293,8 @@ def main(argv: list[str] | None = None) -> int:
             live = load_live(a.live)
             known = set(live)
         known |= load_codes(a.codes)
-        hj = json.loads(a.held.read_text(encoding="utf-8"))
-        held = {norm_ma(m) for m in hj.get("heldIncomplete", [])}
-        never = {norm_ma(m) for m in hj.get("neverList", [])}
+        policy = load_held_policy(a.held)
+        held, never = set(policy.held), set(policy.never_list)
         known |= held | never
         approved = {norm_ma(k): float(v) for k, v in
                     json.loads(a.approved.read_text(encoding="utf-8")).get("approvedGia", {}).items()}

@@ -13,7 +13,8 @@ Sources:
      caption_lint.find_ma / find_gia.
   2. QC notes (.md/.txt): lines naming "FB|IG Reel|post <id or Mã Xnn>" and
      saying "no caption" / "no mã" / "no Giá".
-  3. Live mãs: newest catalog.v1.json (products with status available/live).
+  3. Live mãs: newest catalog.v1.json (products with status available/live),
+     minus data/held.json heldIncomplete + neverList (--held overrides the path).
 
 live_no_post is computed only per platform that has a structured snapshot;
 otherwise it is reported as "unknown". Output is counts plus post IDs (or a
@@ -32,7 +33,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import caption_lint as cl  # noqa: E402
-from held_policy import norm_ma  # noqa: E402
+from held_policy import load_held_policy, norm_ma  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DIRS = ("out", "verify")
@@ -168,12 +169,20 @@ def load_live(roots, catalog: Path | None):
             if isinstance(x, dict) and x.get("ma") and str(x.get("status", "")).lower() in LIVE_STATUS}
 
 
-def build(roots, catalog=None):
+def held_off_sell(path: Path | None = None) -> frozenset[str]:
+    """heldIncomplete + neverList from held.json (shared held_policy reader)."""
+    pol = load_held_policy(path)
+    return frozenset(pol.held) | frozenset(pol.never_list)
+
+
+def build(roots, catalog=None, held=None):
     snap = load_snapshots(iter_files(roots, {".json", ".csv"}))
     sgaps, covered = lint_snapshot(snap)
     ngaps = parse_notes(iter_files(roots, {".md", ".txt"}))
     gaps = sorted(set(sgaps) | ngaps)
     live = load_live(roots, catalog)
+    if live is not None:
+        live = live - held_off_sell(held)
     live_no_post = {}
     for plat in ("fb", "ig"):
         if live is None or plat not in covered:
@@ -206,13 +215,18 @@ def main(argv=None) -> int:
     ap.add_argument("--root", type=Path, default=ROOT)
     ap.add_argument("--dirs", nargs="*", default=list(DEFAULT_DIRS))
     ap.add_argument("--catalog", type=Path)
+    ap.add_argument("--held", type=Path, help="held.json (default data/held.json)")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
     roots = [a.root / d for d in a.dirs]
     if not any(r.exists() for r in roots):
         print("usage: none of the scan dirs exist", file=sys.stderr)
         return 2
-    rep = build(roots, a.catalog)
+    try:
+        rep = build(roots, a.catalog, a.held)
+    except (OSError, ValueError) as e:
+        print(f"usage error: held list: {e}", file=sys.stderr)
+        return 2
     print(json.dumps(rep, indent=1) if a.json else render(rep))
     gaps = rep["no_ma"] or rep["no_gia"] or any(rep["live_no_post"][p] for p in ("fb", "ig"))
     return 1 if gaps else 0
