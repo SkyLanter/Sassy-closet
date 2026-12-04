@@ -104,6 +104,12 @@ export async function notifyIntakeDatasetSyncWebhook(
       return;
     }
 
+    const refusal = refusedDatasetSyncUrl(url);
+    if (refusal) {
+      logFailure(event, row.ma, refusal);
+      return;
+    }
+
     const payload = buildIntakeDatasetSyncPayload(event, row);
     const response = await fetch(url, {
       method: "POST",
@@ -126,6 +132,24 @@ export async function notifyIntakeDatasetSyncWebhook(
 
 function readWebhookUrl(): string {
   return process.env.INTAKE_DATASET_SYNC_WEBHOOK_URL?.trim() ?? "";
+}
+
+/**
+ * https, or http only on localhost / 127.0.0.1. Anything else is refused
+ * before the body or Authorization header is built.
+ */
+function refusedDatasetSyncUrl(raw: string): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return "INTAKE_DATASET_SYNC_WEBHOOK_URL is not a URL.";
+  }
+  const local = parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
+  if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && local)) {
+    return "INTAKE_DATASET_SYNC_WEBHOOK_URL must be https.";
+  }
+  return null;
 }
 
 function readWebhookKey(): string {
