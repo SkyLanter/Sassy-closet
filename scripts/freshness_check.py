@@ -23,6 +23,7 @@ import re
 import sys
 import urllib.error
 import urllib.request
+from urllib.parse import urlsplit
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -265,7 +266,8 @@ def _list_price_column(headers: list[str]) -> int | None:
     return None
 
 
-def parse_pdp_price(html: str) -> Decimal | None:
+def parse_pdp_price(html: str, ma: str | None = None) -> Decimal | None:
+    """First JSON-LD offer, or the Product whose sku is `ma` when a mã is given."""
     for block in re.findall(
         r'<script[^>]*type=["\']application/ld\+json["\'][^>]*>(.*?)</script>',
         html,
@@ -275,31 +277,54 @@ def parse_pdp_price(html: str) -> Decimal | None:
             payload = json.loads(block)
         except json.JSONDecodeError:
             continue
-        found = _find_offer_price(payload)
+        found = _find_offer_price(payload, ma)
         if found is not None:
             return found
     return None
 
 
-def _find_offer_price(payload: object) -> Decimal | None:
+def _jsonld_type_names(value: object) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, list):
+        return [item for item in value if isinstance(item, str)]
+    return []
+
+
+def _product_sku_matches(payload: dict[str, object], ma: str) -> bool:
+    if "Product" not in _jsonld_type_names(payload.get("@type")):
+        return False
+    return norm_ma(payload.get("sku")) == norm_ma(ma)
+
+
+def _direct_offer_price(payload: dict[str, object]) -> tuple[bool, Decimal | None]:
+    """(price key present, parsed USD). A present key that does not parse is (True, None)."""
+    offers = payload.get("offers")
+    if isinstance(offers, dict) and "price" in offers:
+        return True, parse_usd(offers.get("price"))
+    if isinstance(offers, list):
+        for offer in offers:
+            if isinstance(offer, dict) and "price" in offer:
+                return True, parse_usd(offer.get("price"))
+    return False, None
+
+
+def _find_offer_price(payload: object, ma: str | None = None) -> Decimal | None:
     if isinstance(payload, list):
         for item in payload:
-            found = _find_offer_price(item)
+            found = _find_offer_price(item, ma)
             if found is not None:
                 return found
         return None
     if not isinstance(payload, dict):
         return None
-    offers = payload.get("offers")
-    if isinstance(offers, dict) and "price" in offers:
-        return parse_usd(offers.get("price"))
-    if isinstance(offers, list):
-        for offer in offers:
-            if isinstance(offer, dict) and "price" in offer:
-                return parse_usd(offer.get("price"))
+    if ma is None or _product_sku_matches(payload, ma):
+        present, price = _direct_offer_price(payload)
+        if present:
+            return price
     for value in payload.values():
         if isinstance(value, (dict, list)):
-            found = _find_offer_price(value)
+            found = _find_offer_price(value, ma)
             if found is not None:
                 return found
     return None
@@ -329,6 +354,15 @@ _ITEM_URL_RE = re.compile(
     flags=re.IGNORECASE,
 )
 _QUERY_PRICE_RE = re.compile(r"(?:^|&)price=(\d+(?:\.\d{1,2})?)(?!\d)")
+# Public pages this checker already reads. _fetch_taobao fetches no other host.
+_TAOBAO_FETCH_HOSTS = frozenset(
+    {
+        "e.tb.cn",
+        "item.taobao.com",
+        "detail.tmall.com",
+        "h5.m.taobao.com",
+    }
+)
 
 
 def _price_from_item_url(html: str) -> Decimal | None:
@@ -562,6 +596,16 @@ def evaluate(snapshot: Snapshot, policy: HeldPolicy | None = None) -> Report:
     guards: list[Guard] = []
     if not snapshot.origins:
         guards.append(Guard("pdp-hosts", False, "no PDP hosts configured"))
+    # Blob is always configured. An unreadable catalog fails closed.
+    # The hub stays optional.
+    if snapshot.blob_rows is None:
+        guards.append(
+            Guard(
+                "blob-source",
+                False,
+                snapshot.blob_state.detail or "Blob catalog unreadable",
+            )
+        )
     blob = _index(snapshot.blob_rows)
     hub = _index(snapshot.hub_rows)
     for code in _guard_codes(rules):
@@ -1211,8 +1255,46 @@ def _fetch_pdp(origin: str, ma: str) -> PdpView:
     status, body, error = _http_get(f"{origin}/m/{ma}")
     if error:
         return PdpView(None, None, error)
-    price = parse_pdp_price(body) if status == 200 else None
+    price = parse_pdp_price(body, ma) if status == 200 else None
     return PdpView(status, price, None)
+
+
+def _canonical_taobao_url(url: str) -> str | None:
+    """https URL on a host this checker already reads, or None."""
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname
+        port = parts.port
+    except ValueError:
+        return None
+    if parts.scheme != "https" or host not in _TAOBAO_FETCH_HOSTS:
+        return None
+    if parts.username is not None or parts.password is not None:
+        return None
+    if port not in (None, 443):
+        return None
+    path = parts.path or "/"
+    if not path.startswith("/") or path.startswith("//"):
+        return None
+    canonical = f"https://{host}{path}"
+    if parts.query:
+        canonical += "?" + parts.query
+    return canonical
+
+
+class _SameHostHttpsRedirect(urllib.request.HTTPRedirectHandler):
+    """Follow a redirect only when it stays on the same https host."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        current = _canonical_taobao_url(req.full_url)
+        target = _canonical_taobao_url(newurl)
+        if (
+            current is None
+            or target is None
+            or urlsplit(target).hostname != urlsplit(current).hostname
+        ):
+            raise urllib.error.HTTPError(req.full_url, code, msg, headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, target)
 
 
 def _fetch_taobao(row: IntakeRow) -> TaobaoView:
@@ -1220,7 +1302,10 @@ def _fetch_taobao(row: IntakeRow) -> TaobaoView:
     link = (row.link or "").strip()
     if link == "":
         return TaobaoView(code, "skip", None, "no source link")
-    status, body, error = _http_get(link)
+    allowed = _canonical_taobao_url(link)
+    if allowed is None:
+        return TaobaoView(code, "skip", None, "login-walled or unreachable")
+    status, body, error = _http_get(allowed, same_host=True)
     if error:
         return TaobaoView(code, "skip", None, "login-walled or unreachable")
     classified = classify_taobao(status, body)
@@ -1235,17 +1320,25 @@ def _fetch_taobao(row: IntakeRow) -> TaobaoView:
     )
 
 
-def _http_get(url: str, timeout: float = 20) -> tuple[int, str, str | None]:
-    status, raw, error = _http_get_bytes(url, timeout)
+def _http_get(url: str, timeout: float = 20, *, same_host: bool = False) -> tuple[int, str, str | None]:
+    status, raw, error = _http_get_bytes(url, timeout, same_host=same_host)
     if error or raw is None:
         return status, "", error
     return status, raw.decode("utf-8", errors="replace"), None
 
 
-def _http_get_bytes(url: str, timeout: float = 20) -> tuple[int, bytes | None, str | None]:
+def _http_get_bytes(
+    url: str, timeout: float = 20, *, same_host: bool = False
+) -> tuple[int, bytes | None, str | None]:
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "*/*"})
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        if same_host:
+            response = urllib.request.build_opener(_SameHostHttpsRedirect()).open(request, timeout=timeout)
+        else:
+            response = urllib.request.urlopen(request, timeout=timeout)
+        if response is None:
+            return 0, None, "empty response"
+        with response:
             return getattr(response, "status", 200), response.read(), None
     except urllib.error.HTTPError as error:
         raw = error.read() if error.fp else b""

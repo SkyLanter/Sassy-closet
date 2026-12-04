@@ -63,12 +63,33 @@ export function messengerSizeAskHref(
   return messengerTextHref(pageUrl, messengerSizeAskSentence(ma, size, color));
 }
 
+/** Drop a half of a pair so encodeURIComponent cannot throw URIError. */
+function textForAskUrl(text: string): string {
+  let out = "";
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = text.charCodeAt(index + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        out += text[index] + text[index + 1];
+        index += 1;
+      }
+      continue;
+    }
+    if (code >= 0xdc00 && code <= 0xdfff) {
+      continue;
+    }
+    out += text[index];
+  }
+  return out;
+}
+
 function messengerTextHref(pageUrl: string, text: string): string {
   const base = messengerHref(pageUrl);
   if (!base) {
     return "";
   }
-  const url = new URL(base);
-  url.searchParams.set("text", text);
-  return url.toString();
+  // searchParams.set writes spaces as "+". decodeURIComponent leaves those
+  // pluses in the Vietnamese ask, so the prefilled order is "Chị+ơi".
+  return `${base}?text=${encodeURIComponent(textForAskUrl(text))}`;
 }
