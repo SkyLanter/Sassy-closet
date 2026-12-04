@@ -7,11 +7,14 @@ import { GET as askGet } from "../app/api/ask/[id]/route";
 import { POST as askPost } from "../app/api/ask/route";
 import { POST as miniBossPost } from "../app/api/mini-boss/route";
 import { createAsk } from "../lib/ask-store";
+import { resetStoreBackendForTests } from "../lib/store-backend";
 import { STORE_UNAVAILABLE_VI } from "../lib/store-unavailable";
 
 const ENV_KEYS = [
   "SASSY_DATA_DIR",
   "BLOB_READ_WRITE_TOKEN",
+  "BLOB_STORE_ID",
+  "BLOB_ACCESS",
   "SHOP_BLOB_READ_WRITE_TOKEN",
   "VERCEL",
   "MINIBOSS_ASK_WEBHOOK_URL",
@@ -26,12 +29,14 @@ async function withCorruptStore(run: () => Promise<void>): Promise<void> {
     for (const key of ENV_KEYS) delete process.env[key];
     writeFileSync(path.join(dir, "submissions.json"), "{not json");
     process.env.SASSY_DATA_DIR = dir;
+    resetStoreBackendForTests();
     await run();
   } finally {
     for (const [key, value] of saved) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
+    resetStoreBackendForTests();
     rmSync(dir, { recursive: true, force: true });
   }
 }
@@ -76,10 +81,16 @@ test(
     await withCorruptStore(async () => {
       const record = createAsk("còn A01");
       record.created_at = new Date(Date.now() - 60_000).toISOString();
-      const response = await askGet(new Request(`http://localhost/api/ask/${record.id}`), {
-        params: Promise.resolve({ id: record.id }),
-      });
-      await assertStoreUnavailable(response);
+      try {
+        const response = await askGet(new Request(`http://localhost/api/ask/${record.id}`), {
+          params: Promise.resolve({ id: record.id }),
+        });
+        await assertStoreUnavailable(response);
+      } finally {
+        const bag = (globalThis as typeof globalThis & { __sassyAsks?: Map<string, unknown> })
+          .__sassyAsks;
+        bag?.delete(record.id);
+      }
     });
   },
 );
