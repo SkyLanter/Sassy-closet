@@ -241,6 +241,60 @@ describe("intake dataset sync webhook helper", () => {
     );
     assert.equal(fetchCalls.length, 1);
   });
+
+  test("refuses a non-https or unparseable URL and sends nothing", async () => {
+    process.env.INTAKE_DATASET_SYNC_WEBHOOK_KEY = TEST_KEY;
+    const row = stagedItem();
+
+    process.env.INTAKE_DATASET_SYNC_WEBHOOK_URL = "http://example.com/intake-dataset-sync";
+    await notifyIntakeDatasetSyncWebhook("create", row);
+    assert.equal(fetchCalls.length, 0);
+    assert.equal(errors.length, 1);
+    assert.deepEqual(errors[0][1], {
+      event: "create",
+      ma: "A01",
+      status: "INTAKE_DATASET_SYNC_WEBHOOK_URL must be https.",
+    });
+    assertNoSecret(errors);
+    assert.ok(!JSON.stringify(errors).includes(row.cost_usd));
+
+    errors.length = 0;
+    process.env.INTAKE_DATASET_SYNC_WEBHOOK_URL = "not a url";
+    await notifyIntakeDatasetSyncWebhook("create", row);
+    assert.equal(fetchCalls.length, 0);
+    assert.equal(errors.length, 1);
+    assert.deepEqual(errors[0][1], {
+      event: "create",
+      ma: "A01",
+      status: "INTAKE_DATASET_SYNC_WEBHOOK_URL is not a URL.",
+    });
+    assertNoSecret(errors);
+
+    errors.length = 0;
+    process.env.INTAKE_DATASET_SYNC_WEBHOOK_URL = "http://localhost/intake-dataset-sync";
+    await notifyIntakeDatasetSyncWebhook("create", row);
+    assert.equal(fetchCalls.length, 1);
+    assert.equal(fetchCalls[0].url, "http://localhost/intake-dataset-sync");
+    assert.equal(errors.length, 0);
+
+    fetchCalls.length = 0;
+    process.env.INTAKE_DATASET_SYNC_WEBHOOK_URL = "http://127.0.0.1:9/hook";
+    await notifyIntakeDatasetSyncWebhook("create", row);
+    assert.equal(fetchCalls.length, 1);
+    assert.equal(fetchCalls[0].url, "http://127.0.0.1:9/hook");
+    assert.equal(errors.length, 0);
+
+    fetchCalls.length = 0;
+    process.env.INTAKE_DATASET_SYNC_WEBHOOK_URL = TEST_URL;
+    await notifyIntakeDatasetSyncWebhook("create", row);
+    assert.equal(fetchCalls.length, 1);
+    assert.equal(fetchCalls[0].url, TEST_URL);
+    const headers = new Headers(fetchCalls[0].init.headers);
+    assert.equal(headers.get("authorization"), `Bearer ${TEST_KEY}`);
+    const body = JSON.parse(String(fetchCalls[0].init.body)) as { cost?: string };
+    assert.equal(body.cost, row.cost_usd);
+    assert.equal(errors.length, 0);
+  });
 });
 
 describe("saveSubmission fires dataset sync after persist", { concurrency: 1 }, () => {
