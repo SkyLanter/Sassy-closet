@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 
 try:
     from openpyxl import load_workbook
-    from openpyxl.utils import get_column_letter
+    from openpyxl.utils import get_column_letter, range_boundaries
     from openpyxl.workbook import Workbook
     from openpyxl.worksheet.table import Table
     from openpyxl.worksheet.worksheet import Worksheet
@@ -22,6 +22,7 @@ except ImportError as exc:  # --help must not require Excel installed
     _OPENPYXL_IMPORT_ERROR: ImportError | None = exc
     load_workbook = None  # type: ignore[assignment]
     get_column_letter = None  # type: ignore[assignment]
+    range_boundaries = None  # type: ignore[assignment]
     Workbook = None  # type: ignore[misc, assignment]
     Table = None  # type: ignore[misc, assignment]
     Worksheet = None  # type: ignore[misc, assignment]
@@ -221,25 +222,52 @@ def now_pt(now: datetime | None = None) -> datetime:
     return stamp.astimezone(PT)
 
 
+def _keep_leading_equals_as_text(cell, value: object) -> None:
+    """Text that starts with "=" stays text. openpyxl would store it as a formula."""
+    if isinstance(value, str) and value.startswith("="):
+        cell.data_type = "s"
+
+
+def _ref_end_row(ref: object) -> int | None:
+    """Last row of an A1 range. None when the range is missing."""
+    if not ref or range_boundaries is None:
+        return None
+    _min_col, _min_row, _max_col, max_row = range_boundaries(str(ref))
+    return max_row
+
+
 def write_cell(ws: Worksheet, row: int, col: int, header: str, value: object) -> None:
     cell = ws.cell(row, col)
     if normalize_header(header) == "photo_link":
         apply_photo_link_style(cell, value)
+        _keep_leading_equals_as_text(cell, value)
         return
     if isinstance(value, (datetime, date)) and not isinstance(value, datetime):
         cell.value = value
     else:
         cell.value = value
+    _keep_leading_equals_as_text(cell, value)
     if cell.font is None or cell.font.name is None:
         cell.font = BODY_FONT
 
 
 def resize_table_and_filter(ws: Worksheet, header_row: int, last_row: int, ncols: int) -> None:
-    last_row = max(last_row, header_row + 1)
-    ref = f"A{header_row}:{get_column_letter(ncols)}{last_row}"
+    # A blank row above later data is still inside the table. Never shrink past it.
+    ends = [last_row, header_row + 1]
     table_name = table_name_for_sheet(ws.title)
+    table: Table | None = None
     if table_name and table_name in ws.tables:
-        table: Table = ws.tables[table_name]
+        table = ws.tables[table_name]
+        table_end = _ref_end_row(table.ref)
+        if table_end is not None:
+            ends.append(table_end)
+    if ws.auto_filter is not None:
+        filter_end = _ref_end_row(ws.auto_filter.ref)
+        if filter_end is not None:
+            ends.append(filter_end)
+    last_row = max(ends)
+    ref = f"A{header_row}:{get_column_letter(ncols)}{last_row}"
+    if table is not None:
         table.ref = ref
     if ws.auto_filter is not None:
         ws.auto_filter.ref = ref
