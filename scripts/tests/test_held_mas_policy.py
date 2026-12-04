@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 from pathlib import Path
 
 from held_policy import load_held_policy
@@ -25,7 +26,7 @@ def _run(
     env = {"PATH": "/usr/bin:/bin"}
     if env_extra:
         env.update(env_extra)
-    cmd = ["python3", str(SCRIPT)]
+    cmd = [sys.executable, str(SCRIPT)]
     if held_path is not None:
         cmd.append(str(held_path))
     return subprocess.run(cmd, capture_output=True, text=True, env=env, cwd=ROOT)
@@ -82,15 +83,15 @@ def test_override_comma_exits_1() -> None:
     assert "invalid mã" in result.stderr
 
 
-def test_real_held_json_prints_21_codes_and_is_byte_identical() -> None:
+def test_real_held_json_matches_policy_and_is_byte_identical() -> None:
     before = HELD.read_bytes()
     result = _run()
     after = HELD.read_bytes()
     assert after == before
     assert result.returncode == 0, result.stderr
     codes = result.stdout.split()
-    assert len(codes) == 21
-    assert "S06" not in codes
     policy = load_held_policy(HELD)
     expected = list(policy.held) + [code for code in policy.never_list if code not in policy.held]
+    assert codes
     assert codes == expected
+    assert "S06" not in codes
