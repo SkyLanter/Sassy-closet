@@ -81,25 +81,6 @@ function isSelfCoverPath(src: string, ma: string): boolean {
   return Boolean(base && /^\/products\/[^/]+\/cover\./i.test(base) && base.includes(`/${ma}/`));
 }
 
-/** Local catalog src, confined to public/, after `..` is resolved. */
-function publicFileForSrc(src: string): string | null {
-  const relative = (src.split("#")[0]?.split("?")[0] ?? src).replace(/^\/+/, "");
-  if (!relative || relative.includes("\0")) {
-    return null;
-  }
-  const publicRoot = path.resolve(process.cwd(), "public");
-  const absolute = path.resolve(publicRoot, relative);
-  const rootWithSep = publicRoot.endsWith(path.sep) ? publicRoot : `${publicRoot}${path.sep}`;
-  if (!absolute.startsWith(rootWithSep)) {
-    return null;
-  }
-  const normalized = `/${path.relative(publicRoot, absolute).split(path.sep).join("/")}`;
-  if (catalogImageSrcBlocked(normalized)) {
-    return null;
-  }
-  return absolute;
-}
-
 
 async function bytesFromCatalogSrc(
   src: string,
@@ -131,7 +112,7 @@ async function bytesFromCatalogSrc(
     return readPublicCover(ma);
   }
   if (src.startsWith("/uploads/") || src.startsWith("/")) {
-    const dest = publicFileForSrc(src);
+    const dest = localPublicPath(src);
     if (!dest) {
       return null;
     }
