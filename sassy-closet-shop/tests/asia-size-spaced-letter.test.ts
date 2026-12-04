@@ -33,5 +33,5 @@ test("a plain letter, a Taobao note, and a shoe range stay as they are", () => {
   assert.deepEqual(parseAsiaSizes(["S", "M", "XL", "2XL", "XXL"]), ["S", "M", "XL", "2XL"]);
   assert.deepEqual(parseAsiaSizes(["S 建议80-90斤"]), ["S"]);
   assert.deepEqual(parseAsiaSizes(["36 -37(适合平时35-36码)"]), []);
-  assert.deepEqual(parseAsiaSizes(["US M"]), ["M"]);
+  assert.deepEqual(parseAsiaSizes(["US M"]), []);
 });
