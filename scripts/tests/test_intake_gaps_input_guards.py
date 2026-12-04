@@ -32,19 +32,20 @@ def write_held(tmp_path):
     return p
 
 
+# Synthetic placeholder values only — not real intake or cost data.
 def write_daily_inputs(tmp_path):
     live = tmp_path / "live.json"
     live.write_text(
         json.dumps({
             "products": [
-                {"ma": "A01", "priceUsd": 27, "status": "available"},
-                {"ma": "S06", "priceUsd": 25, "status": "available"},
+                {"ma": "A01", "priceUsd": 10, "status": "available"},
+                {"ma": "A02", "priceUsd": 20, "status": "available"},
             ]
         }),
         encoding="utf-8",
     )
     costs = tmp_path / "costs.csv"
-    costs.write_text("ma,intake_cny,kg\nA01,95,0.3\nS06,100,0.5\n", encoding="utf-8")
+    costs.write_text("ma,intake_cny,kg\nA01,1,0.1\nA02,2,0.2\n", encoding="utf-8")
     return ["--live", str(live), "--costs", str(costs)]
 
 
