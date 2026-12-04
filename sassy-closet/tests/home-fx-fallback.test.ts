@@ -10,7 +10,7 @@ test("FX read failure -> default display rate, no throw, no secret", async () =>
     throw new Error("Vercel Blob: This store is blocked. vercel_blob_rw_SECRET");
   });
   assert.equal(fx.fallback, true);
-  assert.equal(fx.usd_cny, 6.71);
+  assert.equal(fx.usd_cny, 6.723);
   assert.ok(!fx.label.includes("SECRET"));
 });
 
@@ -32,7 +32,7 @@ test("HomePage renders the form with default rate when the store is unreadable",
     (globalThis as { React?: unknown }).React = await import("react");
     const { default: HomePage } = await import("../app/page");
     const el = (await HomePage()) as { props: { initialFxRate: number; initialFxLabel: string } };
-    assert.equal(el.props.initialFxRate, 6.71);
+    assert.equal(el.props.initialFxRate, 6.723);
     assert.match(el.props.initialFxLabel, /mặc định/);
   } finally {
     process.env = saved;

@@ -2,10 +2,34 @@
  * Patch live Blob H01 only: Wine rename + chip→photo binds.
  * Does not invent colors. Does not touch other mãs.
  */
-import { readLiveCatalogDocument, writeLiveCatalogDocument } from "../lib/catalog-store";
+import { readStoredCatalogRecord, writeLiveCatalogDocument } from "../lib/catalog-store";
+import { assertApplyAndBlob } from "./lib/apply-guard";
 
 async function main() {
-  const doc = await readLiveCatalogDocument();
+  const stored = await readStoredCatalogRecord();
+  if (!process.argv.includes("--apply")) {
+    if (stored?.source !== "blob") {
+      console.log(
+        `Dry run: catalog source is ${stored?.source ?? "missing"}. Would not write H01 binds.`,
+      );
+    } else {
+      const h01 = stored.document.products.find((p) => p.ma === "H01");
+      if (!h01) {
+        console.log("Dry run: H01 is missing. Would not write.");
+      } else {
+        console.log(
+          "Dry run: would rename H01 Red to Wine and rebind cover to Wine, photo-2 to Blue, photo-3 to Pink.",
+        );
+      }
+    }
+    console.log("Dry run: pass --apply");
+    return;
+  }
+  assertApplyAndBlob(process.argv, stored?.source);
+  if (!stored) {
+    throw new Error("Refusing to write: catalog source is missing, not blob");
+  }
+  const doc = stored.document;
   const idx = doc.products.findIndex((p) => p.ma === "H01");
   if (idx < 0) throw new Error("H01 missing from live catalog");
   const h01 = { ...doc.products[idx]! };
