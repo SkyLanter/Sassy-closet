@@ -82,6 +82,14 @@ def lint_text(text, prices):
                 gia_val = int(nm.group(1))
         else:
             gia_val = int(gm.group(1))
+        amounts = []
+        for gl in gia_lines:
+            found = re.search(r"\$\s*(\d+)", gl)
+            if found:
+                amounts.append(int(found.group(1)))
+        if len(set(amounts)) > 1:
+            shown = ", ".join(f"${n}" for n in amounts)
+            flags.append(("GIA_CONFLICT", f"Giá lines disagree: {shown}"))
     if gia_val is not None and code:
         if code not in prices:
             flags.append(("PRICE_UNKNOWN", f"{code} not in price list (Giá ${gia_val} on caption)"))

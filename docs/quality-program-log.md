@@ -188,7 +188,6 @@ Hard recheck on `50da51b` (`scripts/hard_recheck.sh --base origin/main`) after `
 The commit that records this table is docs-only.
 
 PR: https://github.com/SkyLanter/Sassy-closet/pull/230 (draft).
-
 ## 2026-11-02 — QC notes use the shop mã key
 
 A QC note that named a post or Reel with a padded mã was read as the first two digits. `Mã S006` became S00, `Mã A100` became A10, and `Mã S06B` became S06. A one-digit mã such as `Mã S6`, and `IG S006 caption`, were dropped, so the missing Giá never showed up. One to four digits now collapse through the same mã key as the shop. A token that is not a one-letter two-digit key is skipped, so `Mã A100 Mã A09` still sees A09. A trailing letter is not that mã. A five-digit run is not a mã. A numeric post id still wins when the note has one. No price is rewritten.

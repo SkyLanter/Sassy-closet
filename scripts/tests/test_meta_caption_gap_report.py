@@ -26,6 +26,12 @@ def P(i, cap, plat="fb", media="photo"):
     return {"id": i, "platform": plat, "caption": cap, "media_type": media}
 
 
+def held_file(tmp, held=("S14",), never=()):
+    p = tmp / "held.json"
+    p.write_text(json.dumps({"heldIncomplete": list(held), "neverList": list(never)}), encoding="utf-8")
+    return p
+
+
 def test_snapshot_flags_no_ma_and_no_gia(tmp_path):
     root = mk(tmp_path, posts=[P("100", f"Mã A09\nGiá $30\n{SECRET}"), P("200", "", media="reel"),
                                P("300", "Mã D06\nđẹp", plat="ig")])
@@ -114,3 +120,26 @@ def test_skips_bundle_dir(tmp_path):
     b.mkdir()
     (b / "x.md").write_text("FB Reel 3333333333 has no caption.")
     assert g.build([root / "out"])["no_ma"] == []
+
+
+def test_held_available_ma_is_not_live_no_post(tmp_path):
+    root = mk(tmp_path, posts=[P("1", "Mã A09\nGiá $30"), P("2", "Mã A09\nGiá $30", plat="ig")], live=("A09", "S14"))
+    rep = g.build([root / "out"], held=held_file(tmp_path))
+    assert rep["live_no_post"] == {"fb": [], "ig": []}
+    assert rep["live_mas"] == 1
+    assert g.main(["--root", str(root), "--dirs", "out", "--held", str(held_file(tmp_path))]) == 0
+
+
+def test_never_list_ma_is_not_live_no_post(tmp_path):
+    root = mk(tmp_path, posts=[P("1", "Mã A09\nGiá $30"), P("2", "Mã A09\nGiá $30", plat="ig")], live=("A09", "A01"))
+    rep = g.build([root / "out"], held=held_file(tmp_path, held=("S14",), never=("A01",)))
+    assert rep["live_no_post"] == {"fb": [], "ig": []}
+
+
+def test_bad_held_file_is_usage_error(tmp_path, capsys):
+    root = mk(tmp_path, posts=[P("1", "Mã A09\nGiá $30")], live=("A09",))
+    missing = tmp_path / "missing-held.json"
+    rc = g.main(["--root", str(root), "--dirs", "out", "--held", str(missing)])
+    err = capsys.readouterr().err
+    assert rc == 2
+    assert "held list" in err

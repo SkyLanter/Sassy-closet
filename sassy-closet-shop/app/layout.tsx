@@ -1,8 +1,11 @@
 import type { Viewport } from "next";
 import type { ReactNode } from "react";
 import { Be_Vietnam_Pro, Cormorant_Garamond } from "next/font/google";
+import { unstable_rethrow } from "next/navigation";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
+import { catalogShaOf } from "@/lib/catalog-sha";
+import { getCatalogDocument } from "@/lib/products";
 import { rootSeo } from "@/lib/seo";
 import "./globals.css";
 
@@ -27,7 +30,13 @@ export const viewport: Viewport = {
 };
 
 export async function generateMetadata() {
-  return rootSeo();
+  try {
+    const document = await getCatalogDocument();
+    return rootSeo(document.updatedAt?.trim() || catalogShaOf(document));
+  } catch (error) {
+    unstable_rethrow(error); // never swallow Next's dynamic/connection() bailout
+    return rootSeo();
+  }
 }
 
 export default function RootLayout({ children }: { children: ReactNode }) {
