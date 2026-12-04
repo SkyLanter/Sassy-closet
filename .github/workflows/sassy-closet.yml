@@ -4,11 +4,25 @@ on:
   push:
     paths:
       - "sassy-closet/**"
+      - "data/held.json"
       - ".github/workflows/sassy-closet.yml"
+      - "shared/**"
+      - "scripts/testdata/held-never-list-vectors.json"
+      - "scripts/testdata/gate-verdict-fixtures.json"
+      - "scripts/testdata/ma-normalization-vectors.json"
+      - "README.md"
+      - "sassy-closet-shop/README.md"
   pull_request:
     paths:
       - "sassy-closet/**"
+      - "data/held.json"
       - ".github/workflows/sassy-closet.yml"
+      - "shared/**"
+      - "scripts/testdata/held-never-list-vectors.json"
+      - "scripts/testdata/gate-verdict-fixtures.json"
+      - "scripts/testdata/ma-normalization-vectors.json"
+      - "README.md"
+      - "sassy-closet-shop/README.md"
 
 jobs:
   check:

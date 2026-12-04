@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
-import { isKindCode, kindLabel } from "./kinds";
+import { isKindCode, kindLabel, sizeOptionsLine } from "./kinds";
+import { notifyIntakeDatasetSyncWebhook } from "./intakeDatasetSyncWebhook";
 import { formatMa, maExists, nextMa, normalizeMa, parseHubMa } from "./mint";
+import { mintBlock, publishBlock } from "./publish-guard";
 import { normalizeSourceLink } from "./source-link";
 import { sanitizeOnHandRows } from "./on-hand";
 import { buildCaptionVi } from "./captions";
@@ -15,6 +17,8 @@ import {
 import type { StoreFile } from "./store-backend";
 import type { KindCode } from "./kinds";
 import type { OnHandRow, Piece, Submission } from "./types";
+import type { PriceBreakdown } from "./pricing";
+import type { TaobaoItem } from "./taobao";
 
 export type { StoreFile, StorageMode } from "./store-backend";
 export { storageMode, storageStatus, blobConfigured } from "./store-backend";
@@ -36,6 +40,9 @@ export type SaveInput = {
   photos: { bytes: Buffer; hash: string; ext: string }[];
   existingMa?: string;
   newMa?: string;
+  needs_research: boolean;
+  taobao_snapshot: TaobaoItem | null;
+  auto_price: PriceBreakdown | null;
 };
 
 async function loadStore(): Promise<StoreFile> {
@@ -79,21 +86,34 @@ export async function getFx(): Promise<{ usd_cny: number; updated: string; label
 export async function setFx(
   usdCny: number,
 ): Promise<{ usd_cny: number; updated: string; label: string }> {
-  const store = await loadStore();
-  store.fx = {
-    usd_cny: usdCny,
-    updated: new Date().toISOString().slice(0, 10),
-  };
-  await persistStore(store);
-  return getFx();
+  return withStoreWrite(async () => {
+    const store = await loadStore();
+    store.fx = {
+      usd_cny: usdCny,
+      updated: new Date().toISOString().slice(0, 10),
+    };
+    await persistStore(store);
+    return getFx();
+  });
 }
 
 export async function saveSubmission(input: SaveInput): Promise<Submission> {
+  const saved = await withStoreWrite(() => writeSubmission(input));
+  await notifyIntakeDatasetSyncWebhook(saved.event, saved.submission, saved.previous);
+  return saved.submission;
+}
+
+async function writeSubmission(input: SaveInput): Promise<{
+  event: "create" | "update";
+  submission: Submission;
+  previous: Submission | null;
+}> {
   if (!isKindCode(input.kind)) {
     throw Object.assign(new Error("Loại đồ không đúng."), { status: 400 });
   }
   const store = await loadStore();
-  const mas = store.submissions.map((row) => row.ma);
+  // Retired codes stay taken: a renamed row's old mã must never be minted again.
+  const mas = store.submissions.flatMap((row) => [row.ma, ...(row.renamed_from ?? [])]);
   const existing = input.existingMa
     ? store.submissions.find((row) => normalizeMa(row.ma) === normalizeMa(input.existingMa!)) ??
       null
@@ -108,6 +128,20 @@ export async function saveSubmission(input: SaveInput): Promise<Submission> {
     newMa: input.newMa,
     mas,
   });
+  // The mã letter is the kind (A01 is an Áo, G02 is Giày). A rename across
+  // letters must move the kind too, or the caption, size scale, and CSV keep
+  // describing the letter the row used to have. A mã that does not parse
+  // (a legacy row) keeps the kind the form sent.
+  const kind = parseHubMa(normalizeMa(ma))?.kind ?? input.kind;
+  const blocked = publishBlock({
+    action: existing ? "update" : "create",
+    ma,
+    sellUsd: postedSell(input.sell_currency, input.sell_usd, input.sell_cny),
+    sellCurrency: input.sell_currency,
+  });
+  if (blocked) {
+    throw Object.assign(new Error(`Không lưu ${ma} (${blocked}).`), { status: 409 });
+  }
 
   const now = new Date().toISOString();
   const photoPaths = [...input.keep_photos];
@@ -127,14 +161,17 @@ export async function saveSubmission(input: SaveInput): Promise<Submission> {
     photoHashes.push(photo.hash);
   }
 
+  const renamedFrom = carryRenamedFrom(existing, ma);
+
   const base: Submission = {
     id: existing?.id ?? store.nextId,
     ma,
-    kind: input.kind,
+    kind,
     size: input.size.trim(),
     color: input.color.trim(),
     color_note: input.color_note.trim(),
-    pieces: input.pieces,
+    // The desk posts pieces=[] and never loads them; an edit keeps the stored pieces.
+    pieces: input.pieces.length ? input.pieces : existing?.pieces ?? [],
     link: normalizeSourceLink(input.link),
     price: input.sell_usd.trim(),
     cost_cny: input.cost_cny.trim(),
@@ -143,28 +180,51 @@ export async function saveSubmission(input: SaveInput): Promise<Submission> {
     sell_cny: input.sell_cny.trim(),
     sell_usd: input.sell_usd.trim(),
     sell_currency: (input.sell_currency || "USD").toUpperCase(),
-    blurb: "",
+    // No intake form field writes these three, so an edit carries the stored copy
+    // forward instead of blanking it. A new row still starts empty.
+    blurb: existing?.blurb ?? "",
     photo_paths: photoPaths,
     photo_hashes: photoHashes,
     status: "staged",
     square: "not_square",
+    needs_research: input.needs_research,
+    taobao_snapshot: input.taobao_snapshot,
+    auto_price: input.auto_price,
     created_at: existing?.created_at ?? now,
     updated_at: now,
     caption_vi: "",
-    caption_en: "",
-    blurb_suggested: "",
+    caption_en: existing?.caption_en ?? "",
+    blurb_suggested: existing?.blurb_suggested ?? "",
     photo_link: `Documents/Sassy Closet/Photos/${ma}/`,
+    renamed_from: renamedFrom,
   };
-  base.caption_vi = buildCaptionVi(base);
+  base.caption_vi = buildCaptionVi(base, store.fx.usd_cny);
 
   if (existing) {
     store.submissions = store.submissions.map((row) => (row.id === existing.id ? base : row));
+    rekeyOnHand(store, existing.ma, ma);
   } else {
     store.nextId += 1;
     store.submissions.push(base);
   }
   await persistStore(store);
-  return base;
+  return { event: existing ? "update" : "create", submission: base, previous: existing };
+}
+
+/**
+ * One in-flight read-modify-write. Two saves used to read the same file,
+ * then the later write replaced the whole closet and dropped the other row
+ * (or a rate update that had already landed).
+ */
+let storeWrite: Promise<void> = Promise.resolve();
+
+function withStoreWrite<T>(task: () => Promise<T>): Promise<T> {
+  const run = storeWrite.then(task, task);
+  storeWrite = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
 }
 
 export async function findByPhotoHash(hash: string): Promise<Submission[]> {
@@ -203,6 +263,7 @@ export async function exportCsv(): Promise<string> {
     "created_at",
     "updated_at",
     "photo_link",
+    "size_options",
   ];
   const rows = (await loadStore()).submissions.map((row) =>
     [
@@ -229,6 +290,7 @@ export async function exportCsv(): Promise<string> {
       row.created_at,
       row.updated_at,
       row.photo_link,
+      sizeOptionsLine(row.kind),
     ]
       .map(csvCell)
       .join(","),
@@ -240,9 +302,61 @@ export function storeHealth(): ReturnType<typeof storageStatus> {
   return storageStatus();
 }
 
+/**
+ * Quantities live beside the submission, keyed by mã. A rename used to leave
+ * them on the old spelling, so the new mã's card showed no qty. Move every
+ * array stored under the old mã (including "a01") onto the new mã. Rows already
+ * on the new mã stay first. A same-mã save does not copy them.
+ */
+function rekeyOnHand(store: StoreFile, fromMa: string, toMa: string): void {
+  const bag = store.on_hand;
+  if (!bag || typeof bag !== "object" || Array.isArray(bag)) return;
+  const from = normalizeMa(fromMa);
+  const to = normalizeMa(toMa);
+  if (!from || !to || from === to) return;
+  const sourceKeys = Object.keys(bag).filter((key) => normalizeMa(key) === from && Array.isArray(bag[key]));
+  if (sourceKeys.length === 0) return;
+  const moved: unknown[] = [];
+  for (const key of sourceKeys) {
+    const value = bag[key];
+    if (Array.isArray(value)) moved.push(...value);
+  }
+  const destKeys = Object.keys(bag).filter((key) => normalizeMa(key) === to && Array.isArray(bag[key]));
+  const kept: unknown[] = [];
+  for (const key of destKeys) {
+    const value = bag[key];
+    if (Array.isArray(value)) kept.push(...value);
+  }
+  bag[to] = [...kept, ...moved];
+  for (const key of sourceKeys) delete bag[key];
+  for (const key of destKeys) {
+    if (key !== to) delete bag[key];
+  }
+}
+
 function csvCell(value: string): string {
-  if (/[",\n]/.test(value)) return `"${value.replaceAll('"', '""')}"`;
+  // Quote CR as well as LF. A bare CR is its own CSV record, and U+2028/U+2029
+  // split the same way in line-oriented readers, so one mã became two rows.
+  if (/[",\n\r\u2028\u2029]/.test(value)) return `"${value.replaceAll('"', '""')}"`;
   return value;
+}
+
+function postedSell(currency: string, usd: string, cny: string): string {
+  const cur = currency.trim().toUpperCase();
+  const usdTrim = usd.trim();
+  const cnyTrim = cny.trim();
+  if (cur === "CNY" && cnyTrim) return cnyTrim;
+  if (cur === "USD" && usdTrim) return usdTrim;
+  return usdTrim || cnyTrim;
+}
+
+function guardedMint(kind: KindCode, mas: string[]): string {
+  const blocked = mintBlock(kind, mas);
+  if (blocked) {
+    const ma = nextMa(kind, mas);
+    throw Object.assign(new Error(`Không mint ${ma} (${blocked}).`), { status: 409 });
+  }
+  return nextMa(kind, mas);
 }
 
 function resolveSaveMa(input: {
@@ -254,11 +368,15 @@ function resolveSaveMa(input: {
   const raw = (input.newMa ?? "").trim();
   if (!raw) {
     if (input.existing) return input.existing.ma;
-    return nextMa(input.kind, input.mas);
+    return guardedMint(input.kind, input.mas);
   }
   const parsed = parseHubMa(raw);
   if (parsed) {
     const formatted = formatMa(parsed.kind, parsed.n);
+    const blocked = publishBlock({ action: input.existing ? "update" : "create", ma: formatted });
+    if (blocked) {
+      throw Object.assign(new Error(`Không lưu ${formatted} (${blocked}).`), { status: 409 });
+    }
     if (input.existing && formatted === input.existing.ma) return formatted;
     if (maExists(input.mas, formatted, input.existing?.ma)) {
       throw Object.assign(new Error(`Mã ${formatted} đã có rồi — không gộp nha 💕`), {
@@ -268,12 +386,25 @@ function resolveSaveMa(input: {
     return formatted;
   }
   if (isKindCode(raw.toUpperCase())) {
-    const minted = nextMa(raw.toUpperCase() as KindCode, input.mas);
-    if (input.existing && minted === input.existing.ma) return minted;
-    return minted;
+    return guardedMint(raw.toUpperCase() as KindCode, input.mas);
   }
   throw Object.assign(
     new Error("Mã mới: chữ P (ra P kế) hoặc đủ số kiểu P10 nha 💕"),
     { status: 400 },
   );
+}
+
+/** Create: []. Same-mã edit: keep the stored list. Rename: add the previous mã. */
+function carryRenamedFrom(existing: Submission | null, ma: string): string[] {
+  if (!existing) return [];
+  const next = normalizeMa(ma);
+  const out: string[] = [];
+  for (const code of [...(existing.renamed_from ?? []), existing.ma]) {
+    const value = normalizeMa(code);
+    if (value && value !== next && !out.includes(value)) out.push(value);
+  }
+  if (normalizeMa(existing.ma) === next) {
+    return (existing.renamed_from ?? []).filter((code) => normalizeMa(code) !== next);
+  }
+  return out;
 }

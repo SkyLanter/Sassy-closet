@@ -69,7 +69,8 @@ export function emptyStore(): StoreFile {
   return {
     nextId: 1,
     submissions: [],
-    fx: { usd_cny: 6.71, updated: "2026-09-07" },
+    // Keep in lockstep with DEFAULT_FX in lib/pricing.ts (locked store rate 6.723).
+    fx: { usd_cny: 6.723, updated: "2026-09-07" },
   };
 }
 
@@ -132,7 +133,17 @@ export function createLocalBackend(root: string): StoreBackend {
     },
     async writeStore(store) {
       fs.mkdirSync(photosRoot(), { recursive: true });
-      fs.writeFileSync(storeFile(), JSON.stringify(store, null, 2));
+      // Write aside, then rename. A crash or a full disk used to truncate
+      // submissions.json first, and the next read refused to overwrite it.
+      const file = storeFile();
+      const tmp = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.tmp`);
+      try {
+        fs.writeFileSync(tmp, JSON.stringify(store, null, 2));
+        fs.renameSync(tmp, file);
+      } catch (error) {
+        fs.rmSync(tmp, { force: true });
+        throw error;
+      }
     },
     async readPhoto(rel) {
       const file = resolveLocalPhoto(photosRoot(), rel);
@@ -271,11 +282,28 @@ export function parseStore(raw: string): StoreFile {
   }
   const rec = parsed as StoreFile;
   return {
-    nextId: typeof rec.nextId === "number" ? rec.nextId : 1,
+    nextId: safeNextId(rec.nextId, rec.submissions),
     submissions: rec.submissions,
-    fx: rec.fx ?? { usd_cny: 6.71, updated: "2026-09-07" },
+    // Keep in lockstep with DEFAULT_FX in lib/pricing.ts (locked store rate 6.723).
+    fx: rec.fx ?? { usd_cny: 6.723, updated: "2026-09-07" },
     on_hand: rec.on_hand,
   };
+}
+
+/**
+ * Next id must be a positive integer above every id already in the file.
+ * A missing, stale, or invalid nextId would reuse an id, and an update by id
+ * would then overwrite the other row. Read-side only; the file is not rewritten here.
+ */
+function safeNextId(raw: unknown, submissions: readonly unknown[]): number {
+  let maxId = 0;
+  for (const row of submissions) {
+    const id = row && typeof row === "object" ? (row as { id?: unknown }).id : undefined;
+    if (typeof id === "number" && Number.isSafeInteger(id) && id > maxId) maxId = id;
+  }
+  const floor = maxId + 1;
+  if (typeof raw === "number" && Number.isSafeInteger(raw) && raw >= floor) return raw;
+  return floor;
 }
 
 function resolveLocalPhoto(photosRoot: string, rel: string): string | null {
