@@ -13,7 +13,7 @@ import { ShopSearchProvider } from "@/components/shop-search";
 import { SiteSettingsProvider } from "@/components/site-settings";
 import { SkipToLooks } from "@/components/skip-to-looks";
 import { catalogShaOf } from "@/lib/catalog-sha";
-import { decodeShopSearchHeader, SHOP_SEARCH_HEADER, toLookSearchItems } from "@/lib/look-search";
+import { decodeShopSearchHeader, SHOP_SEARCH_HEADER, shopSearchIndex } from "@/lib/look-search";
 import { isMessengerAppDevice } from "@/lib/messenger";
 import { getCatalogDocument, getCatalogTypes } from "@/lib/products";
 import { shopVisibleLooks } from "@/lib/site-settings";
@@ -24,7 +24,7 @@ export const revalidate = 0;
 export default async function ShopLayout({ children }: { children: ReactNode }) {
   const types = await getCatalogTypes();
   const document = await getCatalogDocument();
-  const looks = toLookSearchItems(shopVisibleLooks(document.products));
+  const looks = shopSearchIndex(shopVisibleLooks(document.products));
   const settings = document.settings;
   const mediaVersion = document.updatedAt ?? catalogShaOf(document);
   const requestHeaders = await headers();
