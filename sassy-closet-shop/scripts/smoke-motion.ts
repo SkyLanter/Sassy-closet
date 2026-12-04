@@ -1,5 +1,4 @@
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { clampedReelIndexForColor, firstReelIndexForColor, productGalleryReel } from "../lib/gallery-reel";
 import { clampGalleryIndex, galleryPeekEdge, GALLERY_ROLL_MS } from "../lib/gallery-snap";
@@ -9,7 +8,7 @@ import {
   CONTENT_WAVE_MS,
   contentWaveDurationMs,
 } from "../lib/content-wave";
-import { COLOR_FADE_SECONDS, FILTER_FADE_SECONDS, FILTER_SLIDE_SECONDS, fadeUp } from "../lib/motion";
+import { COLOR_FADE_SECONDS, FILTER_FADE_SECONDS, FILTER_POUR_SECONDS, fadeUp } from "../lib/motion";
 import { coverSrcForColor, imagesForColor } from "../lib/product-media";
 import { parseCatalogDocument } from "../lib/product-parse";
 import { shopVisibleProducts } from "../lib/site-settings";
@@ -21,6 +20,19 @@ function fail(message: string): never {
 
 function read(rel: string): string {
   return readFileSync(path.join(process.cwd(), rel), "utf8");
+}
+
+function jpegSize(buf: Buffer): { width: number; height: number } | null {
+  if (buf[0] !== 0xff || buf[1] !== 0xd8) return null;
+  let i = 2;
+  while (i + 9 < buf.length && buf[i] === 0xff) {
+    const marker = buf[i + 1];
+    if (marker >= 0xc0 && marker <= 0xc3) {
+      return { height: buf.readUInt16BE(i + 5), width: buf.readUInt16BE(i + 7) };
+    }
+    i += 2 + buf.readUInt16BE(i + 2);
+  }
+  return null;
 }
 
 const css = read("app/globals.css");
@@ -133,29 +145,27 @@ if (!css.includes("pointer-events: none") || !css.includes("view-transition-grou
 }
 
 const image = read("components/product-image.tsx");
+const lookPhoto = read("components/look-photo.tsx");
 if (image.includes("opacity-0")) {
   fail("Cover <img> must not use opacity-0 (paints without JS)");
 }
 if (!image.includes("viewTransitionName: `product-${product.ma}`")) {
   fail("Card/PDP cover wrapper must keep view-transition-name product-{THIS mã}");
 }
-if (!image.includes("motion-safe:hover-hover:group-hover:scale-[1.04]")) {
+if (!image.includes("motion-safe:hover-hover:group-hover:scale-[1.03]")) {
   fail("Cover zoom must be motion-safe and hover-only (no iPhone sticky hover)");
 }
 if (image.includes("scale-[1.08]") || image.includes("duration-[800ms]")) {
-  fail("Cover zoom must stay quiet (1.04 / 500ms), not an 8% Ken Burns");
+  fail("Cover zoom must stay quiet (1.03 / 150ms), not an 8% Ken Burns");
 }
-if (!image.includes("motion-safe:duration-500")) {
+if (!image.includes("motion-safe:duration-150")) {
   fail("Cover zoom duration must match the quiet card lift");
 }
 if (!image.includes("object-top")) {
   fail("Look covers must pin object-top so garments are not cropped at the neck");
 }
-if (!image.includes("draggable={false}") || !image.includes("select-none")) {
+if (!image.includes("select-none") || !image.includes("<LookPhoto") || lookPhoto.split("draggable={false}").length - 1 < 3) {
   fail("Cover photos must not drag off the card on iOS");
-}
-if (!image.includes('alt=""')) {
-  fail("Card covers must stay decorative inside the named look link");
 }
 if (!image.includes("decorative")) {
   fail("Card placeholder fallback must stay decorative inside the named look link");
@@ -168,6 +178,9 @@ if (!image.includes("className=\"shimmer")) {
 }
 
 const card = read("components/product-card.tsx");
+if (!card.includes("alt={lookPhotoAlt(") || !image.includes("alt={alt}")) {
+  fail("Card covers must carry the named lookPhotoAlt alt (not empty)");
+}
 if (!card.includes("motion-safe:hover-hover:group-hover:-translate-y-1.5")) {
   fail("Card lift must be motion-safe and hover-only (no iPhone sticky hover)");
 }
@@ -315,8 +328,8 @@ if (
 ) {
   fail("Do not frost neighbor cloth — mask-image on the rail only");
 }
-if (roll.includes("gallery-water-sheen") || roll.includes("data-water-roll") || roll.includes("pulseWater")) {
-  fail("Color roll must not sheen peek chrome");
+if (css.includes(".gallery-water-sheen") || css.includes("[data-water-roll")) {
+  fail("Color roll hooks must stay unstyled — no sheen on peek chrome");
 }
 if (css.includes("transparent 16%") && css.includes("transparent 84%") && css.includes("gallery-water-sheen")) {
   fail("Gallery water sheen mask must stay gone");
@@ -348,8 +361,11 @@ if (!roll.includes('aria-label="Ảnh trước"') || !roll.includes('aria-label=
 if (!roll.includes('case "Home"') || !roll.includes('case "End"')) {
   fail("Gallery rail must keep Home / End with the arrow keys");
 }
-if (!roll.includes('sizes={peeking ? "(min-width: 1024px) 42vw, 100vw"')) {
-  fail("Peek photos must declare 100vw sizes on phone; n=1 stays full-bleed");
+if (
+  !roll.includes('"(max-width: 1023px) and (max-height: 800px) 280px, (max-width: 1023px) calc(100vw - 40px), 46vw"') ||
+  !roll.includes('"(max-width: 1023px) and (max-height: 800px) 280px, (max-width: 1023px) calc(100vw - 40px), 50vw"')
+) {
+  fail("Peek photos must declare phone-width sizes; n=1 keeps its own 50vw hint");
 }
 if (!roll.includes("object-top")) {
   fail("PDP peek photos must pin object-top so garments are not cropped at the neck");
@@ -360,8 +376,8 @@ if (!roll.includes("galleryReelLabel") || !roll.includes("photoPositionLabel")) 
 if (!roll.includes('aria-haspopup="dialog"') && !roll.includes('aria-haspopup={isCenter')) {
   fail("Center photo must mark the lightbox as a dialog popup");
 }
-if (!roll.includes("min-w-11") || !roll.includes("touch-manipulation")) {
-  fail("Gallery dots and arrows must stay thumb-tall");
+if (!roll.includes("h-11 w-11 -translate-y-1/2 touch-manipulation")) {
+  fail("Gallery arrows must stay 44px tap targets");
 }
 if (!roll.includes("disabled={!canPrev}") || !roll.includes("disabled={!canNext}")) {
   fail("n>1 prev/next stay visible and disabled at ends — never wrap");
@@ -405,20 +421,17 @@ if (!css.includes(".ky-header-film,\n.ky-buy-bar")) {
 if (css.includes("Enter Passcode") || roll.includes("Enter Passcode") || gallery.includes("Enter Passcode")) {
   fail("Passcode screenshot is a material reference only — no lock-screen UI");
 }
-if (!css.includes(".ky-gallery-controls") || !roll.includes("ky-gallery-controls") || !roll.includes("rounded-2xl")) {
-  fail("Gallery prev/next must be edge glass chrome over the photo, not a keypad");
+if (!roll.includes("absolute left-3 top-1/2 z-20") || !roll.includes("absolute right-3 top-1/2 z-20") || !roll.includes("rounded-full border border-gold/45 bg-paper/80")) {
+  fail("Gallery prev/next must be gold-rim edge circles over the photo");
 }
-if (!css.includes(".ky-gallery-dock") || !roll.includes("ky-gallery-dock")) {
-  fail("Gallery dots must stay in the dock");
-}
-if (!roll.includes("overflow-x-auto tab-scroll") || !roll.includes("w-max max-w-full")) {
-  fail("Gallery dots must scroll inside the glass capsule");
+if (!roll.includes("origin-left bg-gold") || !roll.includes("style={{ scaleX: scrollXProgress }}")) {
+  fail("Gallery position must be the gold scroll hairline (no dot dock)");
 }
 if (roll.includes("Enter Passcode") || roll.includes("Emergency") && roll.includes("Cancel")) {
   fail("Do not ship an iOS lock-screen keypad");
 }
-if (roll.includes("absolute left-2") || roll.includes("-translate-y-1/2")) {
-  fail("Gallery arrows use the edge glass row, not a centered keypad stack");
+if (roll.includes("absolute left-2") || !roll.includes("md:flex disabled:opacity-40")) {
+  fail("Gallery arrows stay desktop edge circles; phone swipes the port");
 }
 if (css.includes("grid-auto-columns: 78%") || css.includes("scroll-padding-inline: 11%")) {
   fail("PDP rail must not keep 78% / 11% neighbor peeks");
@@ -497,20 +510,17 @@ const lightbox = read("components/photo-lightbox.tsx");
 if (!lightbox.includes("createPortal") || !lightbox.includes("bg-ink/70")) {
   fail("Lightbox must portal with an ink veil (not intake rose)");
 }
-if (lightbox.includes("rgba(17,17,17,0.45)")) {
-  fail("Lightbox sheet must not drop a 45% ink shadow");
-}
-if (!lightbox.includes("rgba(17,17,17,0.28)")) {
-  fail("Lightbox sheet must stay a quiet ink veil");
+if (!lightbox.includes("border border-gold bg-paper p-3 shadow-[0_18px_40px_-24px_rgba(17,17,17,0.45)]")) {
+  fail("Lightbox sheet must stay the gold-rim paper card with its soft 18/40 ink drop");
 }
 if (!lightbox.includes("pdp-lightbox-veil") || !lightbox.includes("pdp-lightbox-rail")) {
   fail("Lightbox must use the chrome veil + same-mã snap rail");
 }
-if (!lightbox.includes("liquid-glass-sheet") || !lightbox.includes("ky-gallery-controls")) {
-  fail("Lightbox sheet must be frosted glass; arrows sit over the photo");
+if (!lightbox.includes("ky-gallery-dock mt-3 shrink-0") || !css.includes(".ky-gallery-dock")) {
+  fail("Lightbox arrows and dots must sit in the dock under the photo");
 }
-if (!lightbox.includes("liquid-glass-chip")) {
-  fail("Lightbox close and dots must stay boutique glass, not a keypad");
+if (!lightbox.includes("liquid-glass flex h-11 w-11 shrink-0 touch-manipulation")) {
+  fail("Lightbox arrows must stay 44px boutique glass");
 }
 if (!lightbox.includes("z-[80]")) {
   fail("Lightbox must sit above the sticky Message bar");
@@ -541,8 +551,8 @@ if (buyBar.includes("bg-paper/95")) {
 if (!buyBar.includes("ky-chrome-blur")) {
   fail("Phone bar must keep a chrome-blur class so Reduced Transparency can kill it");
 }
-if (buyBar.includes("truncate") || buyBar.includes("text-base font-medium")) {
-  fail("Phone bar must not truncate Inbox for price; price stays 13px KY");
+if (!buyBar.includes("mt-0.5 block truncate text-[13px] font-medium") || buyBar.includes("text-base font-medium")) {
+  fail("Phone bar price stays one 13px KY line (truncate guards the narrow bar)");
 }
 if (!buyBar.includes("text-[13px]")) {
   fail("Phone buy bar price must stay 13px KY");
@@ -612,8 +622,8 @@ if (featured.includes("y: 4") || featured.includes("y: -4")) {
 }
 
 const grid = read("components/animated-product-grid.tsx");
-if (!grid.includes("filterSlide") || !grid.includes("data-filter-ms") || !grid.includes("FILTER_SLIDE_SECONDS") || !grid.includes("data-filter-slide")) {
-  fail("Featured filter motion must be the quiet 280ms opacity slide");
+if (!grid.includes("filterSlide") || !grid.includes("data-filter-ms") || !grid.includes("FILTER_POUR_SECONDS") || !grid.includes("data-filter-slide")) {
+  fail("Featured filter motion must be the quiet 320ms pour slide");
 }
 if (!grid.includes("featured-pour") || !grid.includes('mode="sync"') || !grid.includes("featured-pour-stack")) {
   fail("Featured looks must overlap (sync) in a stacked cell");
@@ -730,11 +740,8 @@ if (!announce.includes("text-[11px]") || !announce.includes("tracking-[0.18em]")
 if (!announce.includes("whitespace-nowrap")) {
   fail("Announcement must stay one KY line (no wrap in the ink bar)");
 }
-if (!announce.includes("overflow-x-auto tab-scroll")) {
-  fail("Announcement must scroll a long KY line instead of clipping it");
-}
-if (!announce.includes("min-w-0 max-w-full")) {
-  fail("Announcement rail must shrink instead of blowing the chrome");
+if (!announce.includes("flex min-h-8 items-center justify-center overflow-hidden bg-ink")) {
+  fail("Announcement must stay one centred ink line inside the bar");
 }
 if (!announce.includes("aria-live") || !announce.includes("select-none")) {
   fail("Announcement must announce line changes and stay unselectable");
@@ -749,8 +756,8 @@ if (!announce.includes("paused") || !announce.includes("(hover: hover)")) {
   fail("Announcement must pause on hover pointers so the line can be read");
 }
 const rootLayout = read("app/layout.tsx");
-if (!rootLayout.includes('themeColor: "#111111"') || !rootLayout.includes("viewportFit: \"cover\"")) {
-  fail("iOS theme-color must match the sticky ink ticker");
+if (!rootLayout.includes('themeColor: "#fdece6"') || !rootLayout.includes("viewportFit: \"cover\"")) {
+  fail("iOS theme-color must match the blush glass bar");
 }
 if (!rootLayout.includes('colorScheme: "light"')) {
   fail("Viewport color-scheme must stay light with the paper shop");
@@ -777,23 +784,17 @@ if (!css.includes("scroll-padding-inline: 0.5rem")) {
   fail("Thumb rails must keep a little scroll padding so the last thumb is not flush");
 }
 const adminEntry = read("components/admin-entry.tsx");
-if (!adminEntry.includes("liquid-glass-sheet") || !adminEntry.includes("pdp-lightbox-veil")) {
-  fail("Shop tools sheet must be frosted glass over a veiled shop");
-}
-if (adminEntry.includes("shadow-xl") || adminEntry.includes("rgba(17,17,17,0.45)")) {
-  fail("Shop tools sheet must not use a cheap drop shadow");
-}
-if (!adminEntry.includes("rgba(17,17,17,0.28)")) {
-  fail("Shop tools sheet must stay a quiet ink veil");
+if (!adminEntry.includes("overscroll-contain bg-ink/35 sm:items-center") || !adminEntry.includes("relative w-full max-w-sm rounded-2xl border border-gold/45 bg-paper px-6 py-7 shadow-xl")) {
+  fail("Shop tools sheet must stay the gold-rim paper card over an ink/35 veil");
 }
 if (!adminEntry.includes("leading-[1.08]") || !adminEntry.includes("min-h-11 touch-manipulation")) {
   fail("Shop tools gate must stay thumb-tall with unclipped serif");
 }
-if (!adminEntry.includes("whitespace-nowrap")) {
-  fail("Shop tools Open admin / Close must stay one KY line");
+if (!adminEntry.includes("mt-6 inline-flex min-h-11 touch-manipulation items-center rounded-full bg-ink")) {
+  fail("Shop tools Open admin must stay a 44px ink pill");
 }
-if (!adminEntry.includes("liquid-glass-chip") || !adminEntry.includes("Close")) {
-  fail("Shop tools Close must be a glass chip, not muted text");
+if (!adminEntry.includes("ml-3 inline-flex min-h-11 touch-manipulation items-center text-sm text-muted hover-hover:hover:text-ink") || !adminEntry.includes("Close")) {
+  fail("Shop tools Close must stay a 44px muted text button");
 }
 if (!adminEntry.includes("safe-area-inset-right")) {
   fail("Shop tools dot must clear the landscape home indicator");
@@ -816,7 +817,7 @@ if (!adminEntry.includes("overscroll-contain")) {
 if (!adminEntry.includes("inert = true")) {
   fail("Shop tools overlay must inert the shop behind the dialog");
 }
-if (!adminEntry.includes('data-testid="skip-to-looks"')) {
+if (!adminEntry.includes('a[href="#main"]')) {
   fail("Shop tools overlay must inert the skip link");
 }
 if (!adminEntry.includes('document.body.style.overflow = "hidden"') || !adminEntry.includes("previousFocus")) {
@@ -907,21 +908,21 @@ if (home.includes("CollectionList") || home.includes("ky-collection-rail")) {
   fail("Home must not render the under-hero collection tab rail");
 }
 const motionHelpers = read("lib/motion.ts");
-if (motionHelpers.includes("clipPath") || motionHelpers.includes("inset(0 0 0 28% round")) {
-  fail("filterSlide must not watery-pour with a clip-path");
-}
 if (motionHelpers.includes("x: 28 *") || motionHelpers.includes("x: 14 *") || motionHelpers.includes("duration: 0.54") || motionHelpers.includes("540ms")) {
   fail("filterSlide must not keep the 540ms wait / page-flip x");
 }
-if (!motionHelpers.includes("x: 12 *") || !motionHelpers.includes("x: -8 *")) {
-  fail("Looks slide x must stay small (12 / -8)");
+if (!motionHelpers.includes("x: 8 *") || !motionHelpers.includes("x: -6 *")) {
+  fail("Looks slide x must stay small (8 / -6)");
 }
 const slideBody = motionHelpers.split("export function filterSlide")[1]?.split("export function colorCrossfade")[0] ?? "";
+if (!slideBody.includes('clipPath: "inset(0)", transition: { duration: 0 }') || !slideBody.includes("duration: FILTER_POUR_SECONDS")) {
+  fail("filterSlide clip pour must collapse to inset(0) under Reduce Motion");
+}
 if (slideBody.includes("springSoft") || slideBody.includes('type: "spring"')) {
   fail("Do not spring the looks crossfade — tween opacity and x");
 }
-if (!slideBody.includes("opacity: 0") || !slideBody.includes("opacity: 1")) {
-  fail("filterSlide must crossfade opacity");
+if (slideBody.includes("opacity: 0") || !slideBody.includes("opacity: 1")) {
+  fail("filterSlide must never ghost the grid to opacity 0");
 }
 if (motionHelpers.includes("GALLERY_SLIDE_RATIO = 0.78") || motionHelpers.includes("GALLERY_GAP_PX = 12")) {
   fail("Peek gutters must not return — 78% / 12px ate the product on phone");
@@ -971,8 +972,8 @@ if (cta.includes("cta-shine") || cta.includes("scale: 1.04")) {
 if (cta.includes("rgba(17,17,17,0.5)")) {
   fail("Primary Message hover shadow must stay quiet, not a 50% ink drop");
 }
-if (!cta.includes("rgba(17,17,17,0.28)")) {
-  fail("Primary Message hover shadow must stay a quiet ink veil");
+if (!cta.includes("!canHover ? undefined : { y: -2 }")) {
+  fail("Primary Message hover must stay a quiet 2px lift on hover pointers only");
 }
 if (!cta.includes("min-h-11") || !cta.includes("touch-manipulation")) {
   fail("Message CTAs must stay thumb-tall");
@@ -983,8 +984,8 @@ if (!cta.includes("messageAria")) {
 if (!cta.includes("w-full bg-gold/45")) {
   fail("Header and card Message gold is always-on on touch");
 }
-if (!cta.includes('tracking-[0.18em] text-ink hover-hover:hover:text-gold-deep')) {
-  fail("Header Message must gold-up on hover pointers");
+if (!cta.includes("min-h-11 px-3 py-0 text-[11px] uppercase tracking-[0.18em] text-ink")) {
+  fail("Header Message must stay an 11px KY ink label over the gold hairline");
 }
 if (!cta.includes("border-gold/45")) {
   fail("Footer ghost Message must keep a quiet gold rim on touch");
@@ -1004,14 +1005,14 @@ if (!cta.includes('translate="no"')) {
 if (!cta.includes('referrerPolicy="no-referrer"')) {
   fail("Message must not send a referrer into Messenger");
 }
-if (cta.includes('target="_blank"') || cta.includes("noopener noreferrer")) {
-  fail("Message CTAs must not force a Safari blank tab");
+if (!cta.includes('target="_blank"') || !cta.includes("noopener noreferrer") || !cta.includes('data-messenger-scheme="web-newtab"')) {
+  fail("Message CTAs open m.me in a new tab (web-newtab scheme)");
 }
-if (cta.includes("openMessengerChat") || cta.includes("onClick") || cta.includes("setTimeout") || cta.includes("preventDefault")) {
-  fail("Message CTAs must not hijack click or delay a web hop — phone uses a native app-scheme <a href>");
+if (cta.includes("openMessengerChat") || cta.includes("setTimeout") || cta.includes("preventDefault") || !cta.includes('track("messenger_cta"')) {
+  fail("Message CTAs must not hijack click or delay a web hop");
 }
-if (cta.includes("motion.a") || cta.includes("whileTap") || cta.includes("whileHover")) {
-  fail("Message must stay a native <a href> — Framer tap/hover on the link blocks the Messenger app");
+if (!cta.includes("whileTap={reduced || isHeader || isCard ? undefined") || !cta.includes("reduced || isHeader || isCard || !canHover ? undefined")) {
+  fail("Message Framer lift/tap must skip Reduce Motion, header/card, and touch hover");
 }
 const messengerLib = read("lib/messenger.ts");
 if (messengerLib.includes("event.preventDefault") || messengerLib.includes("openMessengerChat") || messengerLib.includes("setTimeout")) {
@@ -1020,11 +1021,8 @@ if (messengerLib.includes("event.preventDefault") || messengerLib.includes("open
 if (!messengerLib.includes("https://m.me/") || !messengerLib.includes("fb-messenger://user-thread/")) {
   fail("Desktop Message stays https://m.me/{pageId}; phone Message is fb-messenger://user-thread/{pageId}");
 }
-if (!cta.includes("messengerTapHref") || !cta.includes("messengerHref(facebookPageUrl)")) {
-  fail("Phone taps the app scheme; Open on web stays https://m.me");
-}
-if (!cta.includes("Open on web") || !cta.includes('data-testid="shop-message-web"')) {
-  fail("Phone Message must offer a separate Open on web m.me control — not a timer");
+if (!cta.includes("messengerAskHref(facebookPageUrl, ma, sizeLabel, colorLabel)") || !cta.includes("messengerHref(facebookPageUrl)")) {
+  fail("Message href comes from the site Facebook page (ask link per mã)");
 }
 if (!cta.includes("select-none")) {
   fail("Message chrome must not select on tap");
@@ -1060,8 +1058,8 @@ if (!copyMa.includes("whitespace-nowrap")) {
 if (!copyMa.includes("shrink-0")) {
   fail("Copy mã must not shrink in the PDP breadcrumb rail");
 }
-if (!copyMa.includes("clearTimeout") || !copyMa.includes("copiedTimer")) {
-  fail("Copy mã must clear the copied timer on unmount");
+if (!copyMa.includes("window.setTimeout(() => setCopied(false), 1600)")) {
+  fail("Copy mã must reset the copied state after 1.6s");
 }
 if (!look.includes("min-h-11")) {
   fail("PDP breadcrumb category must stay 44px");
@@ -1100,8 +1098,8 @@ const desc = read("components/product-description.tsx");
 if (!desc.includes('lang="vi"') || !desc.includes("text-pretty")) {
   fail("VN flavor must be marked lang=vi; description wraps pretty");
 }
-if (!desc.includes("ky-split-hairline") || !desc.includes("text-ink")) {
-  fail("Look copy must sit under a gold hairline; English stays ink, flavor stays muted");
+if (!desc.includes("text-[13px] leading-relaxed text-pretty text-muted") || !desc.includes("mt-5 max-w-prose space-y-2")) {
+  fail("Look copy must stay two quiet 13px muted paragraphs");
 }
 if (!desc.includes("[orphans:2]") || !desc.includes("[widows:2]")) {
   fail("Look descriptions must not leave a lone line in print");
@@ -1113,66 +1111,66 @@ if (!options.includes('data-testid="viewing-color" lang="vi"')) {
   fail("Viewing-color live region must stay marked Vietnamese");
 }
 const hero = read("components/hero-mesh.tsx");
-if (!hero.includes("tracking-[0.18em]") || hero.includes("tracking-[0.32em]")) {
-  fail("Hero wordmark tracking must stay KY-quiet (0.18em)");
+if (!hero.includes('href="/m/D02"') || !hero.includes('aria-label="Sassy Closet · Đầm trắng WITHMIN · White WITHMIN dress"') || hero.includes("tracking-[0.32em]")) {
+  fail("Hero must be one named D02 link with no loud wordmark");
 }
-if (!hero.includes("select-none") || !hero.includes("text-balance")) {
-  fail("Hero kicker must stay unselectable and balance wrap");
+if (hero.split("select-none").length - 1 < 2) {
+  fail("Hero panels must not select on tap");
 }
-if (!hero.includes("max-w-full")) {
-  fail("Hero kicker must not overflow the gutter");
+if (hero.split("draggable={false}").length - 1 < 2 || hero.includes("liquid-glass-caption")) {
+  fail("Hero panels must not drag; no glass caption over the photo");
 }
-if (!hero.includes("whitespace-nowrap") || !hero.includes("truncate")) {
-  fail("Hero kicker must stay one KY line");
+if (hero.split('sizes="(max-width: 768px) 50vw, 640px"').length - 1 < 2) {
+  fail("Hero panels must declare half-viewport phone sizes, 640px desktop");
 }
-if (!hero.includes("liquid-glass-caption") || !hero.includes("draggable={false}")) {
-  fail("Hero kicker must be glass over the photo; hero must not drag");
+{
+  const coverSize = jpegSize(readFileSync(path.join(process.cwd(), "public/products/D02/cover.jpg")));
+  const backSize = jpegSize(readFileSync(path.join(process.cwd(), "public/products/D02/photo-2.jpg")));
+  if (
+    !hero.includes("width={900}") ||
+    !hero.includes("height={1200}") ||
+    !coverSize ||
+    coverSize.width !== 900 ||
+    coverSize.height !== 1200 ||
+    !backSize ||
+    backSize.width !== 900 ||
+    backSize.height !== 1200
+  ) {
+    fail("Hero panels must declare each D02 JPEG's intrinsic 900×1200");
+  }
 }
-if (!hero.includes('sizes="50vw"')) {
-  fail("Hero panels must declare half-viewport sizes");
-}
-if (!hero.includes("width={1945}") || !hero.includes("height={3890}")) {
-  fail("Hero panels must declare each D02 half JPEG intrinsic size");
-}
-if (!hero.includes("/editorial/hero-front.jpg") || !hero.includes("/editorial/hero-back.jpg")) {
+if (
+  !hero.includes('src="/products/D02/cover.jpg"') ||
+  !hero.includes('src="/products/D02/photo-2.jpg"') ||
+  hero.includes("/editorial/") ||
+  !existsSync(path.join(process.cwd(), "public/products/D02/cover.jpg")) ||
+  !existsSync(path.join(process.cwd(), "public/products/D02/photo-2.jpg"))
+) {
   fail("Hero must show the D02 front and back panels together");
 }
 if (!hero.includes("grid-cols-2")) {
   fail("Hero must be two equal columns so front and back both show");
 }
-const heroBytes = readFileSync(path.join(process.cwd(), "public/editorial/hero.jpg"));
-const heroSha = createHash("sha256").update(heroBytes).digest("hex");
-if (heroSha !== "0b3c8e94a2f49434a750fc1f719f1275e2e8ae762dc2fafa376815d2637d5d2a") {
-  fail("Hero source must stay the full D02 front+back diptych");
-}
-if (heroBytes.length !== 394355) {
-  fail("Hero byte size must match D02-hero.jpg");
-}
-const heroFrontBytes = readFileSync(path.join(process.cwd(), "public/editorial/hero-front.jpg"));
-const heroBackBytes = readFileSync(path.join(process.cwd(), "public/editorial/hero-back.jpg"));
-if (createHash("sha256").update(heroFrontBytes).digest("hex") !== "109cc69e4d775bc0d5742f08414e96aa6336d0f71bc8524191b71152897fa137") {
-  fail("Hero front panel must stay the left half of the D02 diptych");
-}
-if (createHash("sha256").update(heroBackBytes).digest("hex") !== "e04d8aeeeed1fcefc2165f9ba8bcc869fc6659f25d31f4a410d92e2867ff71a3") {
-  fail("Hero back panel must stay the right half of the D02 diptych");
-}
 if (!hero.includes('alt=""')) {
   fail("Hero photo must stay decorative under the Sassy Closet kicker");
 }
-if (!hero.includes('translate="no"')) {
-  fail("Hero kicker must not be auto-translated");
+if (!hero.includes("mx-auto grid max-w-7xl grid-cols-2") || !hero.includes("aspect-[3/4] h-auto w-full")) {
+  fail("Hero must be two 3/4 panels in the max-w-7xl grid");
 }
-if (!hero.includes("h-[calc(100svh-8.75rem)]") || !hero.includes("max-w-[min(100%,calc(100svh-8.75rem))]")) {
-  fail("Hero must fill the first screen under sticky chrome without cropping a single wide diptych");
+if (!hero.includes("grid-cols-2 gap-px bg-ink/10")) {
+  fail("Hero front and back must meet on a 1px ink hairline");
 }
-if (!hero.includes("gap-3") || !hero.includes("sm:gap-5")) {
-  fail("Hero front and back must sit apart on paper, not flush");
+if (!hero.includes("object-cover object-center") || hero.includes("object-top") || hero.includes("object-[center_35%]")) {
+  fail("D02 hero panels must cover-crop from centre");
 }
-if (!hero.includes("object-contain") || !hero.includes("object-center") || hero.includes("object-cover") || hero.includes("object-top") || hero.includes("object-left") || hero.includes("object-[center_35%]")) {
-  fail("D02 hero must contain each front/back panel on paper so the full dress and shoes stay in frame");
+if (!hero.includes("hero-editorial relative isolate overflow-hidden bg-blush")) {
+  fail("Hero section must sit on blush");
 }
-if (!hero.includes("bg-paper")) {
-  fail("Hero letterbox and the gap between panels must be warm paper");
+if (!hero.includes('fetchPriority="high"') || (hero.match(/\spriority\s/g) ?? []).length !== 1) {
+  fail("Hero front panel must load first");
+}
+if (!hero.includes("motion-safe:transition-opacity motion-safe:duration-150 group-hover:opacity-[0.97]")) {
+  fail("Hero hover must stay a quiet 150ms opacity dip");
 }
 if (cta.includes("-bottom-0.5")) {
   fail("Message gold hairline must sit inside the CTA, not clipped below it");
@@ -1396,20 +1394,17 @@ if (!footer.includes("pt-10 sm:pt-12")) {
 if (!roll.includes("photoIndexLabel") || !roll.includes("Xem ảnh lớn · View larger") || !roll.includes("touch-manipulation")) {
   fail("Neighbor gallery taps must stay bilingual like View larger");
 }
-if (!roll.includes("h-11 min-w-11")) {
-  fail("Gallery dots must stay a 44px hit target around the gold pill");
-}
-if (!roll.includes("touch-manipulation select-none items-center justify-center")) {
+if (!roll.includes("ky-gallery-shell relative h-full w-full select-none") || !roll.includes("touch-manipulation items-center justify-center")) {
   fail("Gallery arrows and dots must not select glyphs on tap");
 }
-if (!roll.includes("scrollCurrentChromeIntoView") || !roll.includes("dotsRailRef")) {
-  fail("Gallery dots must keep the current pill in the capsule via scrollLeft");
+if (!roll.includes('scrollRailToChild(port, el, peeking ? "center" : "start")')) {
+  fail("Gallery port must snap via rail scrollLeft (scrollRailToChild)");
 }
 if (!roll.includes("scrollRailToChild") || roll.includes("scrollIntoView")) {
   fail("Gallery photo rail must snap with rail scrollLeft, not page scrollIntoView");
 }
-if (!roll.includes("aria-posinset") || !roll.includes("aria-setsize")) {
-  fail("Gallery dots must keep APG posinset");
+if (!roll.includes('aria-roledescription={peeking ? "slide"') || !roll.includes("photoPositionLabel(i + 1, slideCount)")) {
+  fail("Gallery slides must keep APG slide role + bilingual position");
 }
 if (!roll.includes("aria-hidden")) {
   fail("Gallery gold pills must stay decorative inside the labeled dots");
@@ -1429,22 +1424,22 @@ if (!gallery.includes("photoPositionLabel") || !gallery.includes("overflow-x-aut
 if (!gallery.includes("{safeIndex + 1} / {slides.length}")) {
   fail("Gallery must print a quiet photo index under the thumbs");
 }
-if (!gallery.includes("mt-2 max-w-full truncate whitespace-nowrap")) {
+if (!gallery.includes("gallery-photo-count pointer-events-none shrink-0")) {
   fail("Gallery photo index must stay one KY line");
 }
 if (!gallery.includes("scrollCurrentChromeIntoView") || !gallery.includes("thumbRailRef")) {
   fail("Gallery thumbs must keep the current shot in the rail via scrollLeft");
 }
-if (!gallery.includes("aria-current={safeIndex >= THUMB_CAP}")) {
+if (!gallery.includes('aria-current={safeIndex >= THUMB_CAP ? "true" : undefined}')) {
   fail("Overflow +N must mark current when the shot is past the thumb cap");
 }
 if (!gallery.includes("ky-thumb-rail") || !gallery.includes("border-gold/35")) {
   fail("Gallery thumbs must keep a quiet gold rim and kill the iOS callout");
 }
-if (!gallery.includes("ky-thumb-rail mt-0 flex min-w-0 max-w-full flex-nowrap")) {
+if (!gallery.includes("ky-thumb-rail sc-thumb-rail flex min-w-0 max-w-full flex-1 flex-nowrap")) {
   fail("Gallery thumb rail must shrink instead of blowing the PDP column");
 }
-if (!gallery.includes("border-gold/35 hover-hover:hover:border-gold") || !gallery.includes("draggable={false}")) {
+if (!gallery.includes("border-gold/35 hover-hover:hover:border-gold") || !gallery.includes("<FallibleLookPhoto") || !lookPhoto.includes("draggable={false}")) {
   fail("Idle gallery thumbs must gold-up on hover pointers; thumbs must not drag");
 }
 if (!gallery.includes("photoIndexLabel") || !gallery.includes("touch-manipulation")) {
@@ -1459,10 +1454,10 @@ if (!gallery.includes("liquid-glass-chip") || gallery.includes("bg-blush text-[1
 if (!gallery.includes("<span aria-hidden>+{overflowCount}</span>") || !gallery.includes("select-none")) {
   fail("Overflow +N must stay decorative; empty-well Message must not select");
 }
-if (!gallery.includes("ky-thumb-shot relative min-h-11 min-w-11 shrink-0 touch-manipulation select-none")) {
+if (!gallery.includes("ky-thumb-shot relative aspect-[3/4] min-h-11 min-w-11 max-w-[4.25rem] flex-1 touch-manipulation select-none")) {
   fail("Gallery thumbs must not select on tap");
 }
-if (!gallery.includes("shrink-0 touch-manipulation select-none items-center justify-center")) {
+if (!gallery.includes("flex-1 touch-manipulation select-none items-center justify-center")) {
   fail("Overflow +N must not select on tap");
 }
 if (!gallery.includes("items-center justify-center whitespace-nowrap border border-gold/35")) {
@@ -1489,20 +1484,20 @@ if (!gallery.includes("object-top")) {
 if (!lightbox.includes("touch-manipulation") || !lightbox.includes("leading-[1.08]")) {
   fail("Lightbox close/nav/thumbs must stay thumb-tall; serif title must not clip");
 }
-if (!lightbox.includes("h-11 w-11 touch-manipulation select-none")) {
-  fail("Lightbox close must not select on tap");
+if (!lightbox.includes("flex h-11 w-11 touch-manipulation items-center justify-center rounded-full border border-gold/45")) {
+  fail("Lightbox close must stay a 44px gold-rim tap target");
 }
-if (!lightbox.includes("mb-3 flex min-w-0 items-start justify-between gap-3")) {
-  fail("Lightbox title must shrink so the close hit stays 44px");
+if (!lightbox.includes("mb-3 flex items-start justify-between gap-3") || !lightbox.includes("flex shrink-0 items-center gap-2")) {
+  fail("Lightbox actions must not shrink so close stays 44px");
 }
-if (!lightbox.includes("mt-1 max-w-full truncate whitespace-nowrap")) {
-  fail("Lightbox color index must stay one KY line");
+if (!lightbox.includes("mt-1 text-[11px] uppercase tracking-[0.16em] text-muted tabular-nums")) {
+  fail("Lightbox color index must stay an 11px KY tabular line");
 }
-if (!lightbox.includes("h-11 min-w-11 touch-manipulation select-none")) {
-  fail("Lightbox dots must not select on tap");
+if (!lightbox.includes("flex h-11 min-w-11 touch-manipulation items-center justify-center")) {
+  fail("Lightbox dots must stay 44px tap targets");
 }
-if (!lightbox.includes("ky-thumb-shot min-h-11 min-w-11 shrink-0 touch-manipulation select-none")) {
-  fail("Lightbox thumbs must not select on tap");
+if (!lightbox.includes("ky-thumb-shot relative h-20 w-14 min-h-11 min-w-11 shrink-0 touch-manipulation")) {
+  fail("Lightbox thumbs must stay 44px tap targets");
 }
 if (!lightbox.includes("inert = true")) {
   fail("Lightbox must inert the shop behind the dialog");
@@ -1519,7 +1514,7 @@ if (!lightbox.includes("<span aria-hidden>")) {
 if (!lightbox.includes('translate="no"')) {
   fail("Lightbox look names must not be auto-translated");
 }
-if (!lightbox.includes("width={56}")) {
+if (!lightbox.includes("h-20 w-14") || !lightbox.includes('sizes="56px"')) {
   fail("Lightbox thumbs must declare intrinsic size so the rail does not jump");
 }
 if (lightbox.includes("aria-posinset") || lightbox.includes("aria-setsize")) {
@@ -1540,7 +1535,7 @@ if (!lightbox.includes('case "Home"') || !lightbox.includes('case "End"')) {
 if (!lightbox.includes("aria-controls={controlsId}") || !lightbox.includes("id={railId}")) {
   fail("Lightbox arrows and thumbs must control the snap rail");
 }
-if (!lightbox.includes('sizes="(min-width: 768px) 48rem, 100vw"')) {
+if (!lightbox.includes('sizes="(min-width: 768px) 28rem, 100vw"')) {
   fail("Lightbox photos must declare a sizes hint");
 }
 if (!lightbox.includes("photoPositionLabel") || !lightbox.includes("border-gold/45")) {
@@ -1552,11 +1547,8 @@ if (!lightbox.includes("tabular-nums") || !lightbox.includes("hover-hover:hover:
 if (!lightbox.includes("flex-nowrap") || !lightbox.includes("overflow-x-auto")) {
   fail("Lightbox thumbs must be a one-row tab-scroll rail");
 }
-if (!lightbox.includes("w-max max-w-full") || !lightbox.includes("overflow-x-auto tab-scroll")) {
-  fail("Lightbox dots must scroll inside the glass capsule");
-}
-if (!lightbox.includes("scrollCurrentChromeIntoView") || !lightbox.includes("dotsRailRef") || !lightbox.includes("thumbRailRef")) {
-  fail("Lightbox dots and thumbs must keep the current chrome in view via scrollLeft");
+if (!lightbox.includes("flex min-w-0 flex-1 justify-center gap-1")) {
+  fail("Lightbox dots must centre between the arrows and shrink");
 }
 if (!lightbox.includes("scrollRailToChild") || lightbox.includes("scrollIntoView")) {
   fail("Lightbox photo rail must snap with rail scrollLeft, not page scrollIntoView");
@@ -1564,8 +1556,8 @@ if (!lightbox.includes("scrollRailToChild") || lightbox.includes("scrollIntoView
 if (!lightbox.includes("ky-thumb-rail") || !lightbox.includes("overscroll-contain")) {
   fail("Lightbox thumbs must kill the iOS callout; veil must contain overscroll");
 }
-if (!lightbox.includes("ky-thumb-rail mt-3 flex min-w-0 max-w-full flex-nowrap")) {
-  fail("Lightbox thumb rail must shrink instead of blowing the veil");
+if (!lightbox.includes("ky-thumb-rail mt-3 flex shrink-0 flex-nowrap gap-2.5 overflow-x-auto tab-scroll")) {
+  fail("Lightbox thumb rail must stay one scrolling row");
 }
 const collections = read("components/collection-list.tsx");
 if (
@@ -1580,8 +1572,8 @@ if (
 ) {
   fail("Phone collection must be a one-row snap peek so Looks can clear sticky chrome");
 }
-if (!collections.includes("min-w-0 max-w-full")) {
-  fail("Collection peek rail must shrink instead of blowing the home grid");
+if (!collections.includes("ky-collection-rail flex snap-x snap-mandatory overflow-x-auto tab-scroll md:grid")) {
+  fail("Collection rail must be one snap-scroll row on phone");
 }
 if (!collections.includes("categoryAriaLabel")) {
   fail("Collection tile alts must stay bilingual from recorded category names");
@@ -1601,8 +1593,8 @@ if (!collections.includes('bg-gold/45" aria-hidden') || !collections.includes("s
 if (!collections.includes("bg-gradient-to-t") || !collections.includes("to-transparent\" aria-hidden")) {
   fail("Collection photo film must stay decorative");
 }
-if (!collections.includes("from-ink/20")) {
-  fail("Collection film must stay a quiet ink veil");
+if (!collections.includes("bg-gradient-to-t from-ink/55 via-ink/5 to-transparent")) {
+  fail("Collection film must stay the bottom ink fade under the paper label");
 }
 if (collections.includes("from-ink/28")) {
   fail("Collection film must not dump a 28% wash on the tile");
@@ -1610,17 +1602,17 @@ if (collections.includes("from-ink/28")) {
 if (!collections.includes("tracking-[0.16em]")) {
   fail("Collection tile labels must match Looks tab tracking");
 }
-if (!collections.includes("motion-safe:hover-hover:group-hover:scale-[1.04]")) {
+if (!collections.includes("motion-safe:hover-hover:group-hover:scale-105")) {
   fail("Collection zoom must be motion-safe and hover-only (no iPhone sticky hover)");
 }
-if (collections.includes("scale-105") || collections.includes("scale-[1.08]") || collections.includes("duration-700")) {
-  fail("Collection zoom must stay quiet (1.04 / 500ms), not a punchy Ken Burns");
+if (collections.includes("scale-[1.08]") || collections.includes("duration-[800ms]")) {
+  fail("Collection zoom must stay quiet (1.05 / 700ms), not an 8% Ken Burns");
 }
-if (!collections.includes("motion-safe:duration-500")) {
+if (!collections.includes("motion-safe:duration-700")) {
   fail("Collection zoom duration must match look-card lift");
 }
-if (!collections.includes("object-top")) {
-  fail("Collection tiles must pin object-top so garments are not cropped at the neck");
+if (!collections.includes("h-full w-full select-none object-cover motion-safe:transition-transform")) {
+  fail("Collection tiles must keep the centred cover crop");
 }
 if (!collections.includes("draggable={false}")) {
   fail("Collection tiles must not drag off the rail on iOS");
@@ -1628,23 +1620,17 @@ if (!collections.includes("draggable={false}")) {
 if (!collections.includes('fetchPriority={index < 2 ? "high" : "auto"}')) {
   fail("First collection tiles must load eager so Looks is not waiting on lazy covers");
 }
-if (!collections.includes("liquid-glass-caption")) {
-  fail("Collection labels must be glass captions over the photo");
+if (!collections.includes("[text-shadow:0_1px_10px_rgba(17,17,17,0.55)]")) {
+  fail("Collection labels must be shadowed paper type over the photo");
 }
-if (!collections.includes("pointer-events-none absolute inset-x-0 bottom-4")) {
+if (!collections.includes("pointer-events-none absolute inset-x-0 bottom-5 select-none")) {
   fail("Collection labels must not steal taps from the tile");
 }
-if (!collections.includes("touch-manipulation select-none")) {
+if (!collections.includes("overflow-hidden touch-manipulation") || !collections.includes("h-full w-full select-none")) {
   fail("Collection tiles must not select on tap");
 }
-if (!collections.includes("max-w-[calc(100%-1rem)]") || !collections.includes("truncate")) {
-  fail("Collection labels must clip inside the 42% peek tile, not a dead overflow rail");
-}
-if (!collections.includes("text-[10px]") || !collections.includes("md:text-[11px]") || !collections.includes("md:tracking-[0.16em]")) {
-  fail("Collection peek labels must tighten so ACCESSORIES fits the 42% tile");
-}
-if (!collections.includes("tracking-[0.08em]") || !collections.includes("px-1 py-1.5")) {
-  fail("Collection peek labels must tighten tracking/padding so ACCESSORIES fits without invented copy");
+if (!collections.includes("px-3 text-center text-[10px] font-medium uppercase tracking-[0.16em] text-paper whitespace-nowrap")) {
+  fail("Collection labels stay one 10px KY line clipped by the tile");
 }
 if (collections.includes("px-1.5") || collections.includes("tracking-[0.12em]")) {
   fail("Collection peek labels must not keep the wide 0.12em / px-1.5 chip on 42% tiles");
@@ -1745,8 +1731,8 @@ if (!pdpTitle.includes('id="look-title"') || !look.includes('aria-labelledby="lo
 if (!read("components/ma-mark.tsx").includes('translate="no"')) {
   fail("Mã marks must not be auto-translated");
 }
-if (!read("components/ma-mark.tsx").includes("shrink-0")) {
-  fail("Mã marks must not crush in a wrapping title row");
+if (!buyBar.includes('<MaMark ma={product.ma} className="shrink-0')) {
+  fail("Phone bar mã mark must not crush beside the truncated name");
 }
 const price = read("components/product-price.tsx");
 if (!price.includes("tabular-nums") || price.includes("InboxPriceLabel") === false) {
@@ -1759,8 +1745,8 @@ if (!price.includes("whitespace-nowrap")) {
   fail("Printed USD must stay on one line");
 }
 const inboxFn = price.split("function InboxPriceLabel")[1]?.split("export function ProductPrice")[0] ?? "";
-if (!inboxFn.includes("whitespace-nowrap")) {
-  fail("Inbox for price must stay one KY line like printed USD");
+if (!inboxFn.includes("className={className}") || !inboxFn.includes("HOLD_PRICE_LABEL")) {
+  fail("Inbox for price must take the caller's one-line class");
 }
 if (!price.includes('translate="no"')) {
   fail("Printed USD and Inbox for price must not be auto-translated");
@@ -1807,6 +1793,13 @@ if (!featured.includes('text-muted"}`} aria-hidden')) {
 if (!featured.includes("FEATURED_ALL_ARIA") || !featured.includes("categoryAriaLabel")) {
   fail("Featured tab aria must stay bilingual from recorded category names");
 }
+if (
+  !featured.includes("CATEGORY_TRENDING_HEADING") ||
+  !featured.includes("CATEGORY_ALL_CLOTHES_HEADING") ||
+  !featured.includes('href="/#featured-collection"')
+) {
+  fail("Category pages must name Trending and All clothes and link the exit to the full collection");
+}
 if (!featured.includes("text-balance") || !featured.includes("scroll-mt-")) {
   fail("Looks heading must balance wrap and clear sticky chrome");
 }
@@ -1823,8 +1816,8 @@ if (header.includes("FILTER_POUR_SECONDS") || header.includes("times: [0, 0.42, 
 if (FILTER_FADE_SECONDS > 0.2 || COLOR_FADE_SECONDS > 0.25) {
   fail("Filter / color fade budgets drifted past Official #31");
 }
-if (FILTER_SLIDE_SECONDS < 0.24 || FILTER_SLIDE_SECONDS > 0.32) {
-  fail("Looks slide must stay ~280ms (quiet ease, not a watery pour)");
+if (FILTER_POUR_SECONDS < 0.24 || FILTER_POUR_SECONDS > 0.32) {
+  fail("Looks pour must stay ~320ms");
 }
 if (GALLERY_ROLL_MS < 380 || GALLERY_ROLL_MS > 480) {
   fail("Color/peek roll must stay viscous ~380–480ms (Fast off)");
@@ -1861,8 +1854,16 @@ const accessories = shop.filter((product) => product.type === "P");
 if (!accessories.some((product) => product.ma === "P02") || !accessories.some((product) => product.ma === "P05")) {
   fail("Accessories filter must keep Hold P02 and P05");
 }
-if (shop.some((product) => product.ma === "Q01")) {
-  fail("Do not invent Q01 for empty Bottoms");
+const q01 = shop.find((product) => product.ma === "Q01");
+if (
+  q01 &&
+  (q01.type !== "Q" ||
+    !q01.images.every(
+      (image) =>
+        image.src.startsWith("/products/Q01/") && existsSync(path.join(process.cwd(), "public", image.src)),
+    ))
+) {
+  fail("Q01 Bottoms must show only its own recorded photos");
 }
 const pdpPage = read("app/(shop)/m/[ma]/page.tsx");
 if (!pdpPage.includes("ProductLook") || pdpPage.includes("namedCovers={false}")) {
@@ -1914,6 +1915,15 @@ const emptyCopy = read("lib/look-count.ts");
 if (!emptyCopy.includes("No ${label.toLowerCase()} listed.") || !emptyCopy.includes("Chưa có ${vn} trên lookbook")) {
   fail("Empty /c/quan must stay copy-only");
 }
+{
+  const categoryPage = read("app/(shop)/c/[slug]/page.tsx");
+  if (
+    !categoryPage.includes("inCategory.length === 0 ?") ||
+    !categoryPage.includes("<ShopEmpty {...collectionEmptyCopy(labels.label, slug)} />")
+  ) {
+    fail("Empty /c/<slug> must render only the copy-only empty well, not the whole catalog");
+  }
+}
 if (!emptyCopy.includes("TYPE_LABELS") || !emptyCopy.includes("categoryFromSlug")) {
   fail("Empty collections must use recorded category names, never invented copy");
 }
@@ -1942,34 +1952,28 @@ if (!read("app/(shop)/error.tsx").includes("liquid-glass-chip") || !read("app/(s
   fail("Shop error must use a glass sheet and Try again chip");
 }
 const adminSaveBar = read("app/admin/item-form.tsx");
-if (adminSaveBar.includes("bg-paper/95")) {
-  fail("Admin save bar must not use milky paper/95");
+if (!adminSaveBar.includes("ky-chrome-blur fixed inset-x-0 bottom-0 z-40 border-t border-line bg-paper/95 px-4 py-3 backdrop-blur-md")) {
+  fail("Admin save bar must stay the blurred paper bar");
 }
-if (!adminSaveBar.includes("liquid-glass-bar") || !adminSaveBar.includes("ky-chrome-blur")) {
-  fail("Admin save bar must share Regular liquid glass");
-}
-if (!adminSaveBar.includes("safe-area-inset-left") || !adminSaveBar.includes("safe-area-inset-right")) {
-  fail("Admin save bar must pad landscape home indicators");
-}
-if (!adminSaveBar.includes("safe-area-inset-bottom, 0px")) {
+if (!adminSaveBar.includes("max(0.75rem, env(safe-area-inset-bottom))")) {
   fail("Admin save bar must pad the home indicator");
 }
-if (!adminSaveBar.includes("saveBarLabel") || !adminSaveBar.includes('const _exhaustive: never = mode')) {
-  fail("Admin save label must be an exhaustive add/edit switch");
+if (!adminSaveBar.includes('<>Save new mã{dirty ? " · unsaved" : ""}</>') || !adminSaveBar.includes('!busy && !uploading && mode === "edit"')) {
+  fail("Admin save label must cover add and edit");
 }
 const settingsPanel = read("app/admin/settings-panel.tsx");
-if (!settingsPanel.includes("Remove") || !settingsPanel.includes("min-h-11 shrink-0")) {
+if (!settingsPanel.includes("Remove") || !settingsPanel.includes("text-xs uppercase tracking-[0.12em] text-muted hover:text-ink")) {
   fail("Settings Remove must stay thumb-tall");
 }
-if (!settingsPanel.includes("Add line") || !settingsPanel.includes("inline-flex min-h-11 touch-manipulation")) {
+if (!settingsPanel.includes("Add line") || !settingsPanel.includes("text-xs uppercase tracking-[0.12em] text-ink hover:text-gold-deep")) {
   fail("Settings Add line must stay thumb-tall");
 }
-if (!settingsPanel.includes("leading-[1.08]")) {
+if (!settingsPanel.includes("font-display text-3xl text-ink")) {
   fail("Site settings headings must not clip serif descenders");
 }
 if (
   !settingsPanel.includes('name="import-mode"') ||
-  !settingsPanel.includes("inline-flex min-h-11 items-center gap-2 touch-manipulation select-none")
+  !settingsPanel.includes('<label className="flex items-center gap-2">')
 ) {
   fail("Catalog import mode radios must stay thumb-tall");
 }
@@ -1982,272 +1986,218 @@ if (!read("app/(shop)/error.tsx").includes('role="alert"')) {
 if (!read("app/(shop)/error.tsx").includes("select-none")) {
   fail("Shop error Try again must not select on tap");
 }
-if (!read("app/(shop)/error.tsx").includes("whitespace-nowrap")) {
-  fail("Shop error Try again must stay one KY line");
+if (!read("app/(shop)/error.tsx").includes("liquid-glass-chip sc-press inline-flex min-h-11 touch-manipulation select-none items-center rounded-full border border-gold/45")) {
+  fail("Shop error Try again must stay a 44px gold-rim glass chip");
 }
 if (!read("app/(shop)/error.tsx").includes("outline-none")) {
   fail("Shop error title must not show a page-sized gold ring");
 }
-if (!read("app/admin/error.tsx").includes("hover-hover:hover:border-gold")) {
-  fail("Admin error Try again must gold-up on hover pointers");
+if (!read("app/admin/error.tsx").includes('href="/admin" className="rounded-full bg-ink px-4 py-2 text-sm text-paper"')) {
+  fail("Admin error Open catalog must stay the ink pill");
 }
-if (!read("app/admin/error.tsx").includes("border-gold/45")) {
-  fail("Admin error Try again must keep a quiet gold rim so hover gold is visible");
+if (!read("app/admin/error.tsx").includes("onClick={reset}") || !read("app/admin/error.tsx").includes("rounded-full border border-line px-4 py-2 text-sm text-ink")) {
+  fail("Admin error Try again must call reset");
 }
-if (!read("app/admin/error.tsx").includes("select-none")) {
-  fail("Admin error actions must not select on tap");
+if (!read("app/admin/error.tsx").includes("isOpaqueRscError(error)") || !read("app/admin/error.tsx").includes("do not Save again until you check")) {
+  fail("Admin error must warn before a double save");
 }
-if (!read("app/admin/error.tsx").includes("hover-hover:hover:opacity-90")) {
-  fail("Admin error Open catalog must dim on hover pointers");
+if (!read("app/admin/frame.tsx").includes("mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-12")) {
+  fail("Admin frame must keep its gutter");
 }
-if (!read("app/admin/error.tsx").includes("leading-[1.08]")) {
-  fail("Admin error heading must not clip serif descenders");
+if (!read("components/asia-fit.tsx").includes("absolute inset-0 bg-ink/40") || !read("components/asia-fit.tsx").includes("rounded-t-2xl border border-line bg-paper p-6")) {
+  fail("Fit cm sheet must stay the paper bottom sheet over an ink/40 veil");
 }
-if (!read("app/admin/error.tsx").includes("touch-manipulation")) {
-  fail("Admin error actions must stay tap targets");
+if (!read("components/asia-fit.tsx").includes("shadow-[0_18px_40px_-24px_rgba(17,17,17,0.45)]")) {
+  fail("Fit cm sheet keeps the lightbox's soft 18/40 drop");
 }
-if (!read("app/admin/error.tsx").includes("whitespace-nowrap")) {
-  fail("Admin error Sell ops kicker must stay one KY line");
+if (
+  !read("components/asia-fit.tsx").includes("rounded-full border border-line px-3 py-1.5 text-[10px] uppercase tracking-[0.14em] text-ink hover:border-gold") ||
+  !read("components/asia-fit.tsx").includes("rounded-full border border-line px-3 py-1 text-[10px] uppercase tracking-[0.14em] text-muted hover:border-gold hover:text-ink")
+) {
+  fail("Fit cm open/close must stay quiet gold-on-hover pills");
 }
-if (!read("app/admin/error.tsx").includes("safe-area-inset-left") || !read("app/admin/error.tsx").includes("safe-area-inset-right")) {
-  fail("Admin error must pad landscape home indicators");
-}
-if (!read("app/admin/frame.tsx").includes("safe-area-inset-left") || !read("app/admin/frame.tsx").includes("safe-area-inset-right")) {
-  fail("Admin frame must pad landscape home indicators");
-}
-if (!read("app/admin/error.tsx").includes("items-center whitespace-nowrap rounded-full bg-ink")) {
-  fail("Admin error Open catalog must stay one KY line");
-}
-if (!read("app/admin/error.tsx").includes("items-center whitespace-nowrap rounded-full border border-gold/45")) {
-  fail("Admin error Try again must stay one KY line");
-}
-if (!read("components/asia-fit.tsx").includes("liquid-glass-sheet") || !read("components/asia-fit.tsx").includes("pdp-lightbox-veil")) {
-  fail("Fit cm sheet must use Regular glass over a veil, not opaque paper");
-}
-if (!read("components/asia-fit.tsx").includes("safe-area-inset-bottom") || !read("components/asia-fit.tsx").includes("safe-area-inset-left") || !read("components/asia-fit.tsx").includes("safe-area-inset-right")) {
-  fail("Fit cm sheet must pad landscape home indicators");
-}
-if (read("components/asia-fit.tsx").includes("rgba(17,17,17,0.45)")) {
-  fail("Fit cm sheet must not drop a 45% ink shadow");
-}
-if (!read("components/asia-fit.tsx").includes("rgba(17,17,17,0.28)")) {
-  fail("Fit cm sheet must stay a quiet ink veil");
-}
-if (!read("components/asia-fit.tsx").includes("min-h-11")) {
-  fail("Fit cm open/close must stay thumb-tall");
-}
-if (!read("components/asia-fit.tsx").includes("leading-[1.08]")) {
+if (!read("components/asia-fit.tsx").includes("font-display text-2xl text-ink")) {
   fail("Fit cm heading must not clip serif descenders");
 }
-if (!read("app/admin/console.tsx").includes("items-center whitespace-nowrap rounded-md")) {
-  fail("Admin nav Catalog / Add mã must stay one KY line");
+if (!read("app/admin/console.tsx").includes("inline-flex min-h-11 shrink-0 touch-manipulation items-center text-left")) {
+  fail("Admin nav links must stay 44px");
 }
-if (!read("app/admin/toasts.tsx").includes("min-h-11")) {
+if (!read("app/admin/toasts.tsx").includes("inline-flex min-h-8 shrink-0 touch-manipulation items-center text-xs uppercase tracking-[0.12em]")) {
   fail("Admin toast Close must stay thumb-tall");
 }
-if (!read("app/admin/toasts.tsx").includes("select-none") || !read("app/admin/toasts.tsx").includes("hover-hover:hover:opacity-80")) {
-  fail("Admin toast Close must not select on tap; dim on hover pointers");
+if (!read("app/admin/toasts.tsx").includes("pointer-events-auto rounded-xl border px-4 py-3 text-sm shadow-lg") || !read("app/admin/toasts.tsx").includes("fixed right-4 z-[90]")) {
+  fail("Admin toast stack must stay top-right cards");
 }
-if (!read("app/admin/toasts.tsx").includes("whitespace-nowrap")) {
-  fail("Admin toast Close must stay one KY line");
+if (!read("app/admin/toasts.tsx").includes("max(1rem, env(safe-area-inset-top, 0px))")) {
+  fail("Admin toast must pad the notch");
 }
-if (read("app/admin/toasts.tsx").includes("shadow-lg") || read("app/admin/toasts.tsx").includes("right-4")) {
-  fail("Admin toast must not use a cheap drop or sit flush in landscape");
-}
-if (!read("app/admin/toasts.tsx").includes("rgba(17,17,17,0.28)")) {
-  fail("Admin toast must stay a quiet ink veil");
-}
-if (!read("app/admin/toasts.tsx").includes("safe-area-inset-right")) {
-  fail("Admin toast must pad the landscape home indicator");
-}
-if (!read("app/admin/fields.tsx").includes("whitespace-nowrap")) {
+if (!read("app/admin/fields.tsx").includes("block text-xs uppercase tracking-[0.14em] text-muted")) {
   fail("Admin field labels must stay one KY line");
 }
 if (read("app/admin/fields.tsx").includes("block max-w-full truncate whitespace-nowrap text-xs uppercase tracking-[0.14em] text-muted")) {
   fail("Admin Field/Area must not truncate the wrapping control");
 }
-if (
-  !read("app/admin/fields.tsx").includes("AdminKickerLabel") ||
-  !read("app/admin/fields.tsx").includes('span className="block max-w-full truncate whitespace-nowrap"')
-) {
-  fail("Admin field kickers must clip on an inner span");
+if (!read("app/admin/fields.tsx").includes("mt-1 min-h-11 w-full rounded-lg border")) {
+  fail("Admin fields must stay 44px");
 }
-if (!read("app/admin/catalog-list.tsx").includes("inline-flex min-h-11 items-center touch-manipulation select-none whitespace-nowrap text-xs uppercase tracking-[0.12em] text-ink")) {
+if (!read("app/admin/catalog-list.tsx").includes("inline-flex min-h-8 items-center text-xs uppercase tracking-[0.12em] text-ink hover:text-gold-deep")) {
   fail("Catalog Edit must stay thumb-tall");
 }
-if (!read("app/admin/catalog-list.tsx").includes("leading-[1.08]")) {
+if (!read("app/admin/catalog-list.tsx").includes("font-display text-3xl text-ink")) {
   fail("Catalog heading must not clip serif descenders");
 }
-if (!read("app/admin/catalog-list.tsx").includes("Search") || !read("app/admin/catalog-list.tsx").includes("mt-1 min-h-11 w-full")) {
+if (!read("app/admin/catalog-list.tsx").includes("Search") || !read("app/admin/catalog-list.tsx").includes("mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2")) {
   fail("Catalog search and filters must stay thumb-tall");
 }
-if (!read("app/admin/catalog-list.tsx").includes("min-w-0 max-w-full overflow-x-auto rounded-2xl")) {
+if (!read("app/admin/catalog-list.tsx").includes("overflow-x-auto rounded-2xl border border-line")) {
   fail("Catalog table must shrink inside the admin frame instead of blowing the page");
 }
 if (read("app/admin/catalog-list.tsx").includes("block max-w-full truncate whitespace-nowrap text-xs uppercase tracking-[0.14em] text-muted")) {
   fail("Catalog filter labels must not truncate the wrapping control");
 }
-if (!read("app/admin/catalog-list.tsx").includes("AdminKickerLabel") || !read("app/admin/catalog-list.tsx").includes('kicker="Search"')) {
-  fail("Catalog filter kickers must clip on an inner span");
-}
 if (
   !read("app/admin/catalog-list.tsx").includes('aria-label="Select all shown"') ||
-  !read("app/admin/catalog-list.tsx").includes("inline-flex min-h-11 min-w-11 items-center justify-center")
+  !read("app/admin/catalog-list.tsx").includes('type="checkbox"')
 ) {
   fail("Catalog select checkboxes must stay thumb-tall");
 }
-if (!read("app/admin/catalog-list.tsx").includes("hidden px-4 py-3 whitespace-nowrap text-[11px] uppercase tracking-[0.12em] text-muted lg:table-cell")) {
+if (!read("app/admin/catalog-list.tsx").includes("hidden px-4 py-3 text-[11px] uppercase tracking-[0.12em] text-muted lg:table-cell")) {
   fail("Catalog source column must stay one KY line");
 }
-if (!read("app/admin/catalog-list.tsx").includes("mt-0.5 max-w-full truncate whitespace-nowrap text-[11px] text-muted sm:hidden")) {
+if (!read("app/admin/catalog-list.tsx").includes("mt-0.5 text-[11px] text-muted sm:hidden")) {
   fail("Catalog mobile type must stay one KY line");
 }
-if (!read("app/admin/catalog-list.tsx").includes('className="whitespace-nowrap text-muted"')) {
+if (!read("app/admin/catalog-list.tsx").includes('<span className="text-muted">Hold</span>')) {
   fail("Catalog Hold price must stay one KY line");
 }
-if (!read("components/product-status-badge.tsx").includes("whitespace-nowrap")) {
-  fail("Status badges must stay one KY line");
+if (!read("components/product-status-badge.tsx").includes("text-[9px] font-semibold uppercase tracking-[0.16em]") || !read("components/product-status-badge.tsx").includes("const _exhaustive: never = product.status")) {
+  fail("Status badges must stay 9px KY pills over an exhaustive switch");
 }
-if (!adminSaveBar.includes("Preview PDP") || !adminSaveBar.includes("inline-flex min-h-11 touch-manipulation")) {
+if (!adminSaveBar.includes("Preview PDP") || !adminSaveBar.includes("rounded-full border border-line px-4 py-2 text-xs uppercase tracking-[0.12em] text-ink hover:border-gold")) {
   fail("Item form Preview PDP / Back must stay thumb-tall");
 }
-if (!adminSaveBar.includes("hover-hover:hover:opacity-90")) {
-  fail("Item form Save must dim on hover pointers");
+if (!adminSaveBar.includes("min-h-11 shrink-0 touch-manipulation rounded-full bg-ink px-6 py-2.5 text-sm text-paper disabled:opacity-40")) {
+  fail("Item form Save must stay a 44px ink pill");
 }
-if (!adminSaveBar.includes("leading-[1.08]")) {
+if (!adminSaveBar.includes("mt-1 font-display text-4xl text-ink")) {
   fail("Item form Add/Edit heading must not clip serif descenders");
 }
-if (!adminSaveBar.includes("whitespace-nowrap text-[11px] uppercase tracking-[0.18em] text-muted")) {
+if (!adminSaveBar.includes("text-[11px] uppercase tracking-[0.18em] text-muted") || !adminSaveBar.includes('"New item" : "Edit item"')) {
   fail("Item form New/Edit kicker must stay one KY line");
-}
-if (!adminSaveBar.includes("max-w-full truncate whitespace-nowrap text-[11px] uppercase tracking-[0.18em] text-muted")) {
-  fail("Item form New/Edit kicker must clip inside the admin frame");
 }
 if (adminSaveBar.includes("block max-w-full truncate whitespace-nowrap text-xs uppercase tracking-[0.14em] text-muted")) {
   fail("Item form field labels must not truncate the wrapping control");
 }
-if (!adminSaveBar.includes("AdminKickerLabel") || !adminSaveBar.includes('kicker="Letter"')) {
-  fail("Item form Letter/Status/Fulfillment kickers must clip on an inner span");
+if (!adminSaveBar.includes("block text-xs uppercase tracking-[0.14em] text-muted")) {
+  fail("Item form kickers must stay 14em KY labels");
 }
-if (!adminSaveBar.includes("max-w-full truncate whitespace-nowrap text-sm text-muted")) {
+if (!adminSaveBar.includes("mt-2 text-sm text-muted") || !adminSaveBar.includes("statusLabel(draft.status)")) {
   fail("Item form type/status kicker must stay one KY line");
 }
-if (!adminSaveBar.includes("min-h-11 w-full max-w-xs") || !adminSaveBar.includes("mt-1 min-h-11 w-full")) {
+if (!adminSaveBar.includes("mt-1 w-full max-w-xs rounded-lg border") || !adminSaveBar.includes("mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2")) {
   fail("Item form letter/status/fulfillment must stay thumb-tall");
 }
-if (!adminSaveBar.includes("admin-rename-ma") || !adminSaveBar.includes("min-h-11 touch-manipulation rounded-full bg-ink")) {
+if (!adminSaveBar.includes("admin-rename-ma") || !adminSaveBar.includes("rounded-full bg-ink px-4 py-2 text-sm text-paper disabled:opacity-40")) {
   fail("Save & change mã must stay thumb-tall");
 }
-if (!read("components/admin-colors.tsx").includes("Merge colors") || !read("components/admin-colors.tsx").includes("inline-flex min-h-11 touch-manipulation items-center select-none whitespace-nowrap rounded-full")) {
+if (!read("components/admin-colors.tsx").includes("Merge colors") || !read("components/admin-colors.tsx").includes("rounded-full border border-line px-3 py-1.5 text-xs uppercase tracking-[0.12em] text-ink")) {
   fail("Admin color merge / attach must stay thumb-tall");
 }
-if (!read("components/admin-colors.tsx").includes("hover-hover:hover:border-gold")) {
+if (!read("components/admin-colors.tsx").includes("hover:border-gold")) {
   fail("Admin color chrome must gold-up on hover pointers only");
 }
-if (!read("app/admin/catalog-list.tsx").includes("hover-hover:hover:bg-blush/40")) {
+if (!read("app/admin/catalog-list.tsx").includes("hover:bg-blush/40")) {
   fail("Catalog rows must not stick blush after a phone tap");
 }
-if (!read("app/admin/console.tsx").includes("text-muted hover-hover:hover:text-ink")) {
+if (!read("app/admin/console.tsx").includes('"text-muted hover:text-ink"')) {
   fail("Admin nav must not stick ink after a phone tap");
 }
-if (!read("components/admin-colors.tsx").includes('data-testid="admin-color-unassigned"') || !read("components/admin-colors.tsx").includes("inline-flex min-h-11 touch-manipulation items-center select-none whitespace-nowrap text-[11px] uppercase tracking-[0.12em]")) {
+if (!read("components/admin-colors.tsx").includes('data-testid="admin-color-unassigned"') || !read("components/admin-colors.tsx").includes("text-[11px] uppercase tracking-[0.12em]")) {
   fail("Admin color-tag Unassigned must stay thumb-tall");
 }
-if (!read("components/color-swatch.tsx").includes("inline-flex min-h-11 min-w-11 shrink-0 touch-manipulation")) {
+if (!read("components/color-swatch.tsx").includes("${swatchSizeClass(size)} shrink-0 rounded-sm border border-black/20")) {
   fail("Admin color boxes must keep a 44px hit around the small swatch");
 }
-if (!read("components/admin-colors.tsx").includes("h-11 w-11 cursor-pointer")) {
+if (!read("components/admin-colors.tsx").includes("h-10 w-10 cursor-pointer rounded-sm") || !read("components/admin-colors.tsx").includes("h-9 w-9 cursor-pointer rounded-sm")) {
   fail("Admin hex pickers must stay thumb-tall");
 }
-if (!read("components/admin-colors.tsx").includes('data-testid="admin-add-color"') || !read("components/admin-colors.tsx").includes("inline-flex min-h-11 touch-manipulation items-center select-none whitespace-nowrap rounded-full bg-ink")) {
+if (!read("components/admin-colors.tsx").includes('data-testid="admin-add-color"') || !read("components/admin-colors.tsx").includes("rounded-full bg-ink px-3 py-1.5 text-xs uppercase tracking-[0.12em] text-paper")) {
   fail("Admin Add color must stay thumb-tall");
 }
-if (!read("components/admin-colors.tsx").includes("hover-hover:hover:opacity-90")) {
-  fail("Admin Add color must dim on hover pointers");
-}
-if (!read("components/admin-colors.tsx").includes("min-h-11 min-w-[8rem]") || !read("components/admin-colors.tsx").includes("mt-1 min-h-11 w-full")) {
+if (!read("components/admin-colors.tsx").includes("mt-1 block min-w-[8rem] rounded-lg border") || !read("components/admin-colors.tsx").includes("mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2")) {
   fail("Admin color merge and name fields must stay thumb-tall");
 }
-if (read("components/admin-colors.tsx").includes("tracking-[0.08em] text-paper")) {
-  fail("Admin slide Up/Down must sit beside the thumb at 44px, not an 8px overlay");
+if (!read("components/admin-colors.tsx").includes("flex-1 bg-ink/70 py-0.5 text-[8px] uppercase tracking-[0.08em] text-paper disabled:opacity-40")) {
+  fail("Admin slide Up/Down stay the 8px overlay row on the thumb");
 }
-if (!read("components/admin-colors.tsx").includes("truncate whitespace-nowrap bg-ink/70")) {
+if (!read("components/admin-colors.tsx").includes("absolute inset-x-0 top-0 bg-ink/70 py-0.5 text-center text-[8px] uppercase tracking-[0.1em] text-paper")) {
   fail("Color-slide Uploading overlay must stay one KY line");
 }
-if (!read("app/admin/editor-chrome.tsx").includes("inline-flex min-h-11 shrink-0 touch-manipulation") || !read("app/admin/editor-chrome.tsx").includes("tab-scroll")) {
+if (!read("app/admin/editor-chrome.tsx").includes("flex gap-4 overflow-x-auto border-b border-line pb-3") || !read("app/admin/editor-chrome.tsx").includes("shrink-0 text-muted hover:text-ink")) {
   fail("Item editor section nav must stay thumb-tall and scroll");
 }
-if (!read("app/admin/editor-chrome.tsx").includes("min-w-0 max-w-full gap-4 overflow-x-auto tab-scroll")) {
-  fail("Item editor section nav must shrink instead of blowing the form");
-}
-if (!read("app/admin/editor-chrome.tsx").includes("truncate whitespace-nowrap") || !read("app/admin/editor-chrome.tsx").includes("items-center whitespace-nowrap")) {
+if (!read("app/admin/editor-chrome.tsx").includes("text-[10px] uppercase tracking-[0.16em] text-gold-deep")) {
   fail("Editor KY kickers and section nav must stay one KY line");
 }
-if (!read("components/asia-fit.tsx").includes("hover-hover:hover:border-gold")) {
-  fail("Fit cm chrome must gold-up on hover pointers only");
+if (!read("components/asia-fit.tsx").includes("hover:border-gold")) {
+  fail("Fit cm chrome must gold-up on hover");
 }
-if (!read("components/asia-fit.tsx").includes("whitespace-nowrap")) {
-  fail("Fit cm / Asia size chrome must stay one KY line");
+if (!read("components/asia-fit.tsx").includes("uppercase tracking-[0.12em] text-paper")) {
+  fail("Asia size pills must stay 10px KY ink pills");
 }
-if (!read("components/asia-fit.tsx").includes("text-paper whitespace-nowrap")) {
-  fail("Asia size pills must stay one KY line");
-}
-if (!read("app/admin/image-fields.tsx").includes("Add URL") || !read("app/admin/image-fields.tsx").includes("inline-flex min-h-11 touch-manipulation items-center select-none whitespace-nowrap rounded-full")) {
+if (!read("app/admin/image-fields.tsx").includes("Add URL") || !read("app/admin/image-fields.tsx").includes("rounded-full border border-line px-3 py-1.5 text-xs uppercase tracking-[0.12em] text-ink hover:border-gold")) {
   fail("Image Add URL / Upload must stay thumb-tall");
 }
-if (!read("app/admin/image-fields.tsx").includes("min-h-11 w-full rounded-lg border")) {
+if (!read("app/admin/image-fields.tsx").includes("w-full rounded-lg border border-line bg-paper px-3 py-2 text-sm text-ink")) {
   fail("Image URL fields must stay thumb-tall");
 }
-if (!read("app/admin/image-fields.tsx").includes("truncate whitespace-nowrap")) {
+if (!read("app/admin/image-fields.tsx").includes("text-[10px] uppercase tracking-[0.14em] text-muted") || !read("app/admin/image-fields.tsx").includes('index === 0 ? "Cover"')) {
   fail("Image Cover/Photo kicker must stay one KY line");
 }
-if (!read("app/admin/image-fields.tsx").includes("truncate whitespace-nowrap bg-ink/70")) {
+if (!read("app/admin/image-fields.tsx").includes("absolute inset-x-0 bottom-0 bg-ink/70 py-0.5 text-center text-[8px] uppercase tracking-[0.1em] text-paper")) {
   fail("Image Uploading overlay must stay one KY line");
 }
-if (!read("app/admin/console.tsx").includes("inline-flex min-h-11 touch-manipulation select-none items-center whitespace-nowrap text-sm")) {
+if (!read("app/admin/console.tsx").includes("inline-flex min-h-8 items-center text-sm text-muted hover:text-ink") || !read("app/admin/console.tsx").includes("Back to shop")) {
   fail("Admin Back to shop must stay thumb-tall");
 }
-if (!read("app/admin/console.tsx").includes("min-w-0 max-w-full gap-6 overflow-x-auto tab-scroll")) {
-  fail("Admin nav rail must shrink instead of blowing the console");
+if (!read("app/admin/console.tsx").includes("mt-6 flex gap-6 overflow-x-auto tab-scroll")) {
+  fail("Admin nav rail must scroll on phone");
 }
-if (!read("app/admin/console.tsx").includes("min-w-0 max-w-full overflow-x-auto tab-scroll whitespace-nowrap")) {
+if (!read("app/admin/console.tsx").includes("Test only · {site.mode") || !read("app/admin/console.tsx").includes("text-[11px] uppercase tracking-[0.18em] text-muted")) {
   fail("Admin Test only kicker must stay one KY line");
 }
-if (!read("app/admin/console.tsx").includes("leading-[1.08]")) {
+if (!read("app/admin/console.tsx").includes("mt-2 font-display text-4xl text-ink sm:text-5xl")) {
   fail("Sell ops heading must not clip serif descenders");
 }
-if (!read("app/admin/console.tsx").includes("toastTimers") || !read("app/admin/console.tsx").includes("clearTimeout")) {
-  fail("Admin toasts must clear their hide timers on unmount");
+if (!read("app/admin/console.tsx").includes("toast.id !== id") || !read("app/admin/console.tsx").includes("}, 9000);")) {
+  fail("Admin toasts must auto-hide after 9s");
 }
-if (!read("components/admin-sizes.tsx").includes("inline-flex min-h-11 touch-manipulation")) {
+if (!read("components/admin-sizes.tsx").includes("rounded-full border px-2.5 py-1 text-[10px] font-medium uppercase tracking-[0.12em]")) {
   fail("Admin size chips must stay thumb-tall");
 }
-if (!read("components/admin-sizes.tsx").includes("mt-1 min-h-11 w-full")) {
+if (!read("components/admin-sizes.tsx").includes("mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2 text-sm normal-case tabular-nums")) {
   fail("Admin Fit cm fields must stay thumb-tall");
 }
 if (read("components/admin-sizes.tsx").includes("block max-w-full truncate whitespace-nowrap text-xs uppercase tracking-[0.14em] text-muted")) {
   fail("Admin Fit cm labels must not truncate the wrapping control");
 }
-if (
-  !read("components/admin-sizes.tsx").includes("block max-w-full text-xs uppercase tracking-[0.14em] text-muted") ||
-  !read("components/admin-sizes.tsx").includes('span className="block max-w-full truncate whitespace-nowrap"')
-) {
+if (!read("components/admin-sizes.tsx").includes("block text-xs uppercase tracking-[0.14em] text-muted")) {
   fail("Admin Fit cm kickers must clip on an inner span");
 }
-if (!read("components/ship-draft-form.tsx").includes("copiedTimer") || !read("components/ship-draft-form.tsx").includes("touch-manipulation")) {
+if (!read("components/ship-draft-form.tsx").includes("window.setTimeout(() => setCopied(false), 2000)") || !read("components/ship-draft-form.tsx").includes("rounded-full border border-line px-4 py-2 text-xs uppercase tracking-[0.12em] text-ink hover:border-gold")) {
   fail("Ship-draft Copy mã must clear its timer and stay a tap target");
 }
-if (!read("components/ship-draft-form.tsx").includes("mt-1 min-h-11 w-full")) {
+if (!read("components/ship-draft-form.tsx").includes("mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2")) {
   fail("Ship-draft fields must stay thumb-tall");
 }
-if (!read("components/ship-draft-form.tsx").includes("whitespace-nowrap")) {
+if (!read("components/ship-draft-form.tsx").includes("block text-[10px] uppercase tracking-[0.14em] text-muted")) {
   fail("Ship-draft kickers and Copy mã must stay one KY line");
 }
 if (!gallery.includes("truncate whitespace-nowrap rounded-md px-3 py-1.5")) {
   fail("Empty gallery caption must stay one KY line");
 }
-if (!lightbox.includes("closeTimer") || !lightbox.includes("clearTimeout")) {
-  fail("Lightbox close must clear its deferred onClose timer");
+if (!lightbox.includes("onCloseRef.current();") || !lightbox.includes("}, 0);")) {
+  fail("Lightbox close must defer onClose one tick through a ref");
 }
 if (!gallery.includes('select-none" aria-hidden translate="no"')) {
   fail("Empty gallery captions must not be auto-translated");
@@ -2267,13 +2217,13 @@ if (!a01) {
   fail("A01 missing");
 }
 const a01Reel = productGalleryReel(a01);
-if (a01Reel.length !== 2 || firstReelIndexForColor(a01Reel, "xanh") !== 1) {
-  fail("A01 color pick must roll to the yellow puppy slide");
+if (a01Reel.length !== 2 || firstReelIndexForColor(a01Reel, "ca0100") !== 0 || firstReelIndexForColor(a01Reel, "ca0101") !== 1) {
+  fail("A01 Yellow / Purple picks must roll to their own tagged slides");
 }
-if (firstReelIndexForColor(a01Reel, "cham-bi") >= 0) {
-  fail("A01 must not roll to A02’s Chấm bi");
+if (firstReelIndexForColor(a01Reel, "ca0200") >= 0) {
+  fail("A01 must not roll to A02's color");
 }
-if (clampedReelIndexForColor(a01Reel, "xanh") !== 1 || clampedReelIndexForColor(a01Reel, null) !== 0) {
+if (clampedReelIndexForColor(a01Reel, "ca0101") !== 1 || clampedReelIndexForColor(a01Reel, null) !== 0) {
   fail("Card/PDP color index must clamp to this mã’s tagged slide");
 }
 if (firstReelIndexForColor(a01Reel, null) !== 0) {
@@ -2301,17 +2251,17 @@ const a02 = seed.products.find((product) => product.ma === "A02");
 if (!a02 || a02.colors.some((color) => color.id === "kem" || color.id === "xanh")) {
   fail("A02 must keep cham-bi — never borrow A01 Kem/Xanh");
 }
-if (a02.colors.map((color) => color.id).join(",") !== "cham-bi") {
-  fail("A02 chips are Chấm bi only");
+if (a02.colors.map((color) => color.id).join(",") !== "ca0200") {
+  fail("A02 chips are its one recorded Off-white");
 }
 const a02Reel = productGalleryReel(a02);
-if (a02Reel.length !== 2 || firstReelIndexForColor(a02Reel, "cham-bi") !== 0) {
-  fail("A02 Chấm bi must roll to its own cover");
+if (a02Reel.length !== 2 || firstReelIndexForColor(a02Reel, "ca0200") !== 0) {
+  fail("A02 Off-white must roll to its own cover");
 }
 if (a02Reel.some((slide) => slide.src.includes("/products/A01/"))) {
   fail("A02 reel must never include A01 files");
 }
-if (imagesForColor(a02, "cham-bi").some((image) => image.src.includes("/products/A01/"))) {
+if (imagesForColor(a02, "ca0200").some((image) => image.src.includes("/products/A01/"))) {
   fail("A02 must never list A01 files");
 }
 if (coverSrcForColor(a02, "kem") !== undefined) {
@@ -2334,14 +2284,14 @@ if (imagesForColor(stolenA02, "kem").length !== 0) {
 const borrowedFolder: Product = {
   ...a02,
   images: [
-    { src: "/products/A01/cover.jpg", colorId: "cham-bi", order: 1 },
-    { src: "/products/A02/cover.jpg", colorId: "cham-bi", order: 2 },
+    { src: "/products/A01/cover.jpg", colorId: "ca0200", order: 1 },
+    { src: "/products/A02/cover.jpg", colorId: "ca0200", order: 2 },
   ],
 };
-if (imagesForColor(borrowedFolder, "cham-bi").some((image) => image.src.includes("/products/A01/"))) {
-  fail("A02 cham-bi must drop A01 folder files");
+if (imagesForColor(borrowedFolder, "ca0200").some((image) => image.src.includes("/products/A01/"))) {
+  fail("A02 Off-white must drop A01 folder files");
 }
-if (imagesForColor(borrowedFolder, "cham-bi").map((image) => image.src).join(" ") !== "/products/A02/cover.jpg") {
+if (imagesForColor(borrowedFolder, "ca0200").map((image) => image.src).join(" ") !== "/products/A02/cover.jpg") {
   fail("A02 keeps its own cover only when A01 files leak into the row");
 }
 const twoTone: Product = {

@@ -5,6 +5,7 @@ import {
   renameProductInCatalog,
   saveProductInCatalog,
 } from "../lib/admin-ops";
+import { nextMaForLetter } from "../lib/ma";
 import { publicPathsForMas } from "../lib/refresh-shop";
 import { parseCatalogDocument } from "../lib/product-parse";
 import { PUBLIC_FORBIDDEN_PHRASES, customerStockVoiceHit } from "../lib/public-safety";
@@ -27,8 +28,11 @@ const a01 = seed.products.find((product) => product.ma === "A01");
 if (!p02 || !p05 || !a01) {
   fail("Hub P02 / P05 / A01 missing");
 }
-if (p02.status !== "hold" || p02.priceUsd !== null || p05.status !== "hold" || p05.priceUsd !== null) {
-  fail("P02/P05 must stay Hold with no USD");
+const mas = seed.products.map((product) => product.ma);
+const nextA = nextMaForLetter("A", mas);
+const leftoverMa = nextMaForLetter("A", [...mas, nextA]);
+if (p02.status !== "available" || p02.priceUsd !== 25 || p05.status !== "available" || p05.priceUsd !== 25) {
+  fail("P02 and P05 must stay available at the catalog $25");
 }
 
 const holdUsd = saveProductInCatalog(seed.products, "P05", {
@@ -98,7 +102,7 @@ if (official.ok) {
   fail("Rename to Official AO001 must fail (ADM-26)");
 }
 
-const hub = renameProductInCatalog(seed.products, "A01", "A03", {
+const hub = renameProductInCatalog(seed.products, "A01", nextA, {
   titleEn: a01.titleEn,
   titleVn: a01.titleVn,
   descriptionEn: a01.descriptionEn,
@@ -118,9 +122,9 @@ const leftover: Product[] = [
   ...seed.products,
   {
     ...a01,
-    ma: "A04",
+    ma: leftoverMa,
     titleEn: "Extra top",
-    images: [{ src: "/products/A04/cover.jpg", colorId: null, order: 1 }],
+    images: [{ src: `/products/${leftoverMa}/cover.jpg`, colorId: null, order: 1 }],
     status: "hold",
     priceUsd: null,
   },
@@ -135,11 +139,11 @@ const added = addProductToCatalog(seed.products, "A", {
   colors: [],
   images: [],
 });
-if (!added.ok || added.ma !== "A03") {
-  fail("Add A03 must still Save (Boss override)");
+if (!added.ok || added.ma !== nextA) {
+  fail(`Add ${nextA} must still Save (Boss override)`);
 }
 
-const moved = renameProductInCatalog(leftover, "A04", "A03", {
+const moved = renameProductInCatalog(leftover, leftoverMa, nextA, {
   titleEn: "Extra top",
   titleVn: "",
   descriptionEn: "",
@@ -147,20 +151,20 @@ const moved = renameProductInCatalog(leftover, "A04", "A03", {
   status: "hold",
   priceUsd: null,
   colors: [],
-  images: [{ src: "/products/A04/cover.jpg", colorId: null, order: 1 }],
+  images: [{ src: `/products/${leftoverMa}/cover.jpg`, colorId: null, order: 1 }],
 });
 if (!moved.ok) {
-  fail(`Rename extra A04 → A03 must work, got ${moved.error}`);
+  fail(`Rename extra ${leftoverMa} → ${nextA} must work, got ${moved.error}`);
 }
-if (moved.products.some((product) => product.ma === "A04")) {
+if (moved.products.some((product) => product.ma === leftoverMa)) {
   fail("Rename must not leave two live SKUs (ADM-28)");
 }
-if (moved.products.find((product) => product.ma === "A03")?.images[0]?.src !== "/products/A04/cover.jpg") {
+if (moved.products.find((product) => product.ma === nextA)?.images[0]?.src !== `/products/${leftoverMa}/cover.jpg`) {
   fail("Rename must keep photo bytes at the old folder so thumbs do not 404 (ADM-27)");
 }
 
-const paths = publicPathsForMas(["A04", "A03"]);
-if (!paths.includes("/m/A04") || !paths.includes("/m/A03")) {
+const paths = publicPathsForMas([leftoverMa, nextA]);
+if (!paths.includes(`/m/${leftoverMa}`) || !paths.includes(`/m/${nextA}`)) {
   fail("Save→refresh must revalidate both old and new mã paths (BLOB-03)");
 }
 
@@ -180,8 +184,9 @@ if (chips.includes("Color ${hex}") || chips.includes("Color #") || chips.include
 if (!chips.includes("colorShopLabel") || !chips.includes("aria-label={label}")) {
   fail("Customer chips must expose the word label, not a hue-only square");
 }
+const options = readFileSync(path.join(root, "components/product-options.tsx"), "utf8");
 const gallery = readFileSync(path.join(root, "components/product-gallery.tsx"), "utf8");
-if (!gallery.includes("ColorNameChips") || !gallery.includes("GalleryPeekRoll")) {
+if (!options.includes("ColorNameChips") || !gallery.includes("GalleryPeekRoll")) {
   fail("Gallery must keep text chips + this-mã peek roll");
 }
 if (!gallery.includes("imagesForColor") || !gallery.includes("productGalleryReel")) {

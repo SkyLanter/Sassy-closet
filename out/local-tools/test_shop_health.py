@@ -32,3 +32,29 @@ def test_cli_exit_codes():
     ok = subprocess.run([sys.executable, s, "--root", str(FX / "ok")], capture_output=True, text=True)
     bad = subprocess.run([sys.executable, s, "--root", str(FX / "bad")], capture_output=True, text=True)
     assert ok.returncode == 0 and bad.returncode == 1
+    assert "held source: legacy auto-list/state/held.json" in ok.stdout
+
+
+def test_data_held_json_flags_live_held_ma():
+    root = FX / "data-held"
+    text, problems = sh.build_report(root)
+    assert any("S14" in p for p in problems)
+    assert "PROBLEMS:" in text
+    assert "held source: legacy" not in text
+    proc = subprocess.run([sys.executable, str(HERE / "shop_health.py"), "--root", str(root)],
+                          capture_output=True, text=True)
+    assert proc.returncode == 1
+
+
+def test_data_held_normalises_never_list_against_live_keys(tmp_path):
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data/held.json").write_text(
+        '{"heldIncomplete": ["A01"], "neverList": ["K06"]}', encoding="utf-8")
+    state = tmp_path / "auto-list/state"
+    state.mkdir(parents=True)
+    (state / "live-catalog-latest.json").write_text(
+        '{"products": [{"ma": "S06", "priceUsd": 25}, {"ma": "k06", "priceUsd": 40}]}',
+        encoding="utf-8")
+    text, problems = sh.build_report(tmp_path)
+    assert any("K06" in p for p in problems)
+    assert "STATUS: OK" not in text

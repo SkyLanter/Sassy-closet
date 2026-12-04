@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
@@ -6,6 +7,16 @@ import { NextRequest } from "next/server";
 import { customerAdminApiClosed, customerAdminProxyDecision } from "../lib/customer-admin-closed";
 import { SHOP_REVALIDATE_HEADER, revalidateSecretMatches } from "../lib/revalidate-secret";
 import { proxy } from "../proxy";
+
+const require = createRequire(import.meta.url);
+const cache = require("next/cache") as {
+  revalidatePath: (...args: unknown[]) => void;
+  revalidateTag: (...args: unknown[]) => void;
+};
+// node:test has no static generation store, so revalidatePath throws.
+// The route returns 500 for that. This file only checks the secret header.
+cache.revalidatePath = () => {};
+cache.revalidateTag = () => {};
 
 const SECRET = "surface-test-secret";
 

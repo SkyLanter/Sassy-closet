@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { catalogShaOf } from "@/lib/catalog-sha";
+import { getCatalogDocument } from "@/lib/products";
 import { CategoryLandingScroll } from "@/components/category-landing-scroll";
 import { ContentWaveHost } from "@/components/content-wave";
 import { FeaturedBoard } from "@/components/featured-board";
+import { ShopEmpty } from "@/components/shop-empty";
 import { categoryAriaLabel, categoryCopy, categoryFromSlug, categorySectionId, TYPE_SLUGS } from "@/lib/categories";
+import { collectionEmptyCopy } from "@/lib/look-count";
 import { getCatalogTypes, getProducts } from "@/lib/products";
-import { categoryJsonLd, categorySeo, notFoundSeo } from "@/lib/seo";
+import { categoryJsonLd, categorySeo, jsonLdScriptHtml, notFoundSeo } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 export const dynamicParams = true;
@@ -26,7 +30,10 @@ export async function generateMetadata({
     return notFoundSeo();
   }
   const products = await getProducts();
-  return categorySeo(type, products.filter((product) => product.type === type).length);
+  const document = await getCatalogDocument();
+  const version = document.updatedAt?.trim() || catalogShaOf(document);
+  const lookCount = products.filter((product) => product.type === type).length;
+  return categorySeo(type, lookCount, version);
 }
 
 export default async function CategoryPage({
@@ -50,7 +57,7 @@ export default async function CategoryPage({
     <ContentWaveHost className="shop-content-layer bg-paper scroll-mt-[calc(env(safe-area-inset-top,0px)+8.25rem)] sm:scroll-mt-[calc(env(safe-area-inset-top,0px)+8.75rem)]">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: jsonLdScriptHtml(jsonLd) }}
       />
       <h1
         aria-label={categoryAriaLabel(type)}
@@ -59,8 +66,18 @@ export default async function CategoryPage({
       >
         {labels.label}
       </h1>
-      <CategoryLandingScroll sectionId={categorySectionId(type)} />
-      <FeaturedBoard products={products} types={types} landingType={type} />
+      {inCategory.length === 0 ? (
+        <div className="ky-gutter pb-10 pt-4 sm:pb-12 sm:pt-6">
+          <div className="mx-auto max-w-7xl">
+            <ShopEmpty {...collectionEmptyCopy(labels.label, slug)} />
+          </div>
+        </div>
+      ) : (
+        <>
+          <CategoryLandingScroll sectionId={categorySectionId(type)} />
+          <FeaturedBoard products={products} types={types} landingType={type} />
+        </>
+      )}
     </ContentWaveHost>
   );
 }
