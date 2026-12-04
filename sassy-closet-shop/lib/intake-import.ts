@@ -1,4 +1,5 @@
 import { emptyFitCm, isShopSize } from "@/lib/asia-size";
+import { isOffLiveSell } from "@/lib/held-incomplete";
 import type { ItemDraft } from "@/lib/item-draft";
 import type { ShopSize } from "@/lib/asia-size";
 
@@ -124,6 +125,7 @@ export type IntakeImportParse =
  * Accept a pasted payload: one submission object, a bare array of them, or
  * the intake /api/submissions envelope { submissions: [...] }. Only staged
  * rows are importable — anything else is refused, never silently upgraded.
+ * Held mãs (data/held.json) are refused too.
  */
 export function parseIntakeImportJson(text: string): IntakeImportParse {
   let raw: unknown;
@@ -155,6 +157,12 @@ export function parseIntakeImportJson(text: string): IntakeImportParse {
       return {
         ok: false,
         error: `Mã ${submission.ma} is not staged (status "${submission.status || "?"}"). Only staged intake imports.`,
+      };
+    }
+    if (isOffLiveSell(submission.ma)) {
+      return {
+        ok: false,
+        error: `Mã ${submission.ma} is held (data/held.json). Held mãs stay off the shop — never import them.`,
       };
     }
     submissions.push(submission);

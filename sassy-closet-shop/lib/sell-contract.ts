@@ -57,6 +57,9 @@ export function assertHoldPricePairing(
       if (priceUsd === null) {
         throw new Error(`Available ${normalized} needs a USD price.`);
       }
+      if (!Number.isFinite(priceUsd) || priceUsd <= 0) {
+        throw new Error(`Available ${normalized} needs a USD price above $0.`);
+      }
       return;
     case "sold":
       return;

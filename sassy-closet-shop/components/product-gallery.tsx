@@ -9,6 +9,7 @@ import { FallibleLookPhoto, PlaceholderTile } from "@/components/product-image";
 import { cacheBustMediaSrc } from "@/lib/catalog-sha";
 import { colorShopLabel } from "@/lib/colors";
 import { displayTitle } from "@/lib/copy";
+import { galleryIndexAfterColorChange } from "@/lib/gallery-index";
 import { clampedReelIndexForColor, productGalleryReel } from "@/lib/gallery-reel";
 import { clampGalleryIndex, scrollCurrentChromeIntoView } from "@/lib/gallery-snap";
 import {
@@ -81,8 +82,10 @@ export function ProductGallery({
   const colorHasShots = colorId === null || selectedShots.length > 0;
 
   useLayoutEffect(() => {
-    const target = clampedReelIndexForColor(reel, colorId);
-    setIndex((current) => (current === target ? current : target));
+    setIndex((current) => {
+      const target = galleryIndexAfterColorChange(reel, colorId, current, clampedReelIndexForColor);
+      return current === target ? current : target;
+    });
   }, [colorId, reel]);
 
   useLayoutEffect(() => {
@@ -146,7 +149,7 @@ export function ProductGallery({
             : `${colorLabel}. ${photoPositionLabel(safeIndex + 1, slides.length)}.`}
         </p>
       ) : null}
-      {reel.length > 0 ? (
+      {reel.length > 1 ? (
         <div className="mt-0 flex min-w-0 items-center gap-2">
         <div ref={thumbRailRef} className="ky-thumb-rail sc-thumb-rail flex min-w-0 max-w-full flex-1 flex-nowrap gap-2 overflow-x-auto tab-scroll">
           {thumbs.map((thumb, thumbIndex) => {

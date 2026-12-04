@@ -1,10 +1,11 @@
 "use client";
 
 import { useShopSearch } from "@/components/shop-search";
+import { searchQuoteText } from "@/lib/look-search";
 
 export function SearchResultsBar({ query }: { query: string }) {
   const { clearSearch } = useShopSearch();
-  const shown = query.trim().slice(0, 40);
+  const shown = searchQuoteText(query);
   if (!shown) {
     return null;
   }
