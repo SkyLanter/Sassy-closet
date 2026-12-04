@@ -414,7 +414,7 @@ def fetch_night(day: str, *, check_images: bool = False) -> dict[str, object]:
     for code in codes:
         pdp[code] = {}
         for origin in SELL_ORIGINS:
-            pdp[code][origin] = _pdp_cell_from_http(http_get(f"{origin}/m/{code}"))
+            pdp[code][origin] = _pdp_cell_from_http(http_get(f"{origin}/m/{code}"), code)
     homes: dict[str, dict[str, object]] = {}
     for origin in SELL_ORIGINS:
         first = http_get(origin)
@@ -1305,11 +1305,11 @@ def _intake_block_from_http(result: HttpResult) -> dict[str, object]:
     return {"state": "ok", "detail": f"{len(submissions)} forms", "submissions": submissions}
 
 
-def _pdp_cell_from_http(result: HttpResult) -> dict[str, object]:
+def _pdp_cell_from_http(result: HttpResult, code: str) -> dict[str, object]:
     if result.error:
         return {"status": None, "error": result.error}
     html = result.body.decode("utf-8", errors="replace")
-    price = parse_pdp_price(html) if result.status == 200 else None
+    price = parse_pdp_price(html, code) if result.status == 200 else None
     return {"status": result.status, "price_usd": money_text(price)}
 
 
