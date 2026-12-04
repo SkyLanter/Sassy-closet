@@ -1734,12 +1734,12 @@ button[aria-checked="true"] > .sc-chip-face {
 
 /* r5: phone PDP moves only the color row under the thumbnails.
    The photo gives that row's height back, so the breadcrumb and the name
-   stay where they were. 3:4, never cropped. A 260px floor keeps a short
-   window from squeezing the photo; on that window the floor wins. */
+   stay where they were. 3:4, never cropped. A 10rem floor wins only below
+   ~641px svh. The no-color-row photo is capped by the same budget. */
 @media (max-width: 1023px) {
   .ky-pdp {
     --pdp-photo-budget: calc(
-      100svh - 8.25rem - 0.25rem - 4rem - 0.25rem - 2.75rem - 0.25rem - 2.75rem - 0.25rem - 2.75rem - 0.5rem - 4.75rem
+      100svh - 8.25rem - 0.25rem - 4rem - 0.25rem - 2.75rem - 0.25rem - 2.75rem - 0.25rem - 2.75rem - 0.5rem - var(--shop-buy-bar-space, 4.75rem)
     );
     row-gap: 0.25rem;
   }
@@ -1792,16 +1792,17 @@ button[aria-checked="true"] > .sc-chip-face {
   }
 
   .ky-pdp-media .ky-gallery-frame {
-    width: min(100%, max(16.25rem, calc(var(--pdp-photo-budget) * 3 / 4)));
+    width: min(100%, max(10rem, calc(var(--pdp-photo-budget) * 3 / 4)));
     height: auto;
     max-height: none;
     aspect-ratio: 3 / 4;
     margin-inline: auto;
   }
 
-  /* No color row: nothing was inserted, so the photo stays full width. */
+  /* No color row: capped by the same budget. The r5 note does not say which
+     reserve is the color row, so nothing is added back. */
   .ky-pdp:not(:has(.ky-pdp-colors)) .ky-gallery-frame {
-    width: 100%;
+    width: min(100%, max(10rem, calc((var(--pdp-photo-budget) + 0rem) * 3 / 4)));
   }
 
   .ky-pdp-colors {
