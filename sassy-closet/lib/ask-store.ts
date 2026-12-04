@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { localAskAnswer } from "./ask-fallback";
 import { intakeCatalog } from "./kinds";
 import type { AskRecord } from "./types";
@@ -105,38 +105,77 @@ export function publicAsk(record: AskRecord): {
   return body;
 }
 
-export async function notifyWebhook(record: AskRecord): Promise<boolean> {
+/** Only https, or http on exact loopback hosts, and never with embedded credentials. */
+function allowedWebhookUrl(raw: string): URL | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (parsed.username || parsed.password) return null;
+  if (parsed.protocol === "https:") return parsed;
+  if (
+    parsed.protocol === "http:" &&
+    (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1")
+  ) {
+    return parsed;
+  }
+  return null;
+}
+
+export async function notifyWebhook(record: AskRecord, timeoutMs = 8_000): Promise<boolean> {
   const url = process.env.MINIBOSS_ASK_WEBHOOK_URL?.trim();
   const key = process.env.MINIBOSS_ASK_WEBHOOK_KEY?.trim();
   if (!url || !key) return false;
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      authorization: `Bearer ${key}`,
-      "x-miniboss-ask-key": key,
-    },
-    body: JSON.stringify({
-      id: record.id,
-      question: record.question,
-      catalog: intakeCatalog(),
-    }),
-  });
-  return response.ok;
+  const parsed = allowedWebhookUrl(url);
+  if (!parsed) return false;
+  try {
+    const response = await fetch(parsed.toString(), {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${key}`,
+        "x-miniboss-ask-key": key,
+      },
+      body: JSON.stringify({
+        id: record.id,
+        question: record.question,
+        catalog: intakeCatalog(),
+      }),
+      redirect: "manual",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
 }
 
-export function readReplySecret(request: Request, body: { secret?: string }): string {
+/** A parsed JSON body that can be read as an object. Arrays, null, and scalars are not. */
+export function isJsonObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function readReplySecret(request: Request, body: { secret?: unknown }): string {
   const header =
     request.headers.get("x-ask-reply-secret") ||
     request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ||
     "";
-  return (body.secret || header).trim();
+  // A JSON number/boolean/object secret is not a secret; fall back to the header.
+  const fromBody = typeof body.secret === "string" ? body.secret : "";
+  return (fromBody || header).trim();
 }
 
+function replySecretDigest(value: string): Buffer {
+  return createHash("sha256").update(value, "utf8").digest();
+}
+
+/** Fail closed when the env is unset. Digests are equal length, then timingSafeEqual. */
 export function replySecretOk(provided: string): boolean {
   const expected = process.env.ASK_REPLY_SECRET?.trim();
-  if (!expected) return false;
-  return provided === expected;
+  if (!expected || !provided) return false;
+  return timingSafeEqual(replySecretDigest(provided), replySecretDigest(expected));
 }
 
 function isTimedOut(record: AskRecord): boolean {
