@@ -29,8 +29,9 @@ export function liveSourceError(source: string): string | null {
 
 /**
  * Products this migration may rewrite.
- * `onlyMas` is the `--ma` filter (empty means every product). Comparison uses
- * `normalizeMa`. Products `isOffLiveSell` keeps off the sell site are excluded.
+ * `onlyMas` is the `--ma` filter (an empty list means every product). Comparison
+ * uses `normalizeMa`. A blank entry still counts as a filter and matches nothing.
+ * Products `isOffLiveSell` keeps off the sell site are excluded.
  */
 export function coverMigrationScope(
   document: CatalogDocument,
@@ -40,7 +41,7 @@ export function coverMigrationScope(
   const products: Product[] = [];
   const skippedHeld: string[] = [];
   for (const product of document.products) {
-    if (filter.size > 0 && !filter.has(normalizeMa(product.ma))) {
+    if (onlyMas.length > 0 && !filter.has(normalizeMa(product.ma))) {
       continue;
     }
     if (isOffLiveSell(product.ma)) {

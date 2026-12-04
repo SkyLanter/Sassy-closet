@@ -71,6 +71,12 @@ test("--ma s14 selects no external cover", () => {
   assert.deepEqual(scope.skippedHeld, ["S14"]);
 });
 
+test("--ma \"\" matches nothing", () => {
+  const scope = coverMigrationScope(sample(), [""]);
+  assert.deepEqual(scope.products, []);
+  assert.deepEqual(scope.externals, []);
+});
+
 test("--ma a01 keeps the available external cover", () => {
   const scope = coverMigrationScope(sample(), ["a01"]);
   assert.deepEqual(scope.externals.map((item) => item.ma), ["A01"]);
