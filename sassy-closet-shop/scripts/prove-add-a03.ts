@@ -4,10 +4,12 @@ import {
 } from "../lib/admin-ops";
 import {
   readLiveCatalogDocument,
+  readStoredCatalogRecord,
   writeLiveCatalog,
 } from "../lib/catalog-store";
 import { shopVisibleProducts } from "../lib/site-settings";
 import type { Product } from "../lib/types";
+import { assertApplyAndBlob } from "./lib/apply-guard";
 
 function holdFields() {
   return {
@@ -22,8 +24,30 @@ function holdFields() {
   };
 }
 
+function dryRunPlan(source: string | undefined, hasA03: boolean): string {
+  if (source !== "blob") {
+    return `Dry run: catalog source is ${source ?? "missing"}. Would not remove or write A03.`;
+  }
+  if (hasA03) {
+    return "Dry run: would remove A03, then add A03 as a hold stub.";
+  }
+  return "Dry run: would add A03 as a hold stub.";
+}
+
 async function main(): Promise<void> {
-  let catalog = (await readLiveCatalogDocument()).products;
+  const stored = await readStoredCatalogRecord();
+  const hasA03 = stored?.document.products.some((product) => product.ma === "A03") ?? false;
+  if (!process.argv.includes("--apply")) {
+    console.log(dryRunPlan(stored?.source, hasA03));
+    console.log("Dry run: pass --apply");
+    return;
+  }
+  assertApplyAndBlob(process.argv, stored?.source);
+  if (!stored) {
+    throw new Error("Refusing to write: catalog source is missing, not blob");
+  }
+
+  let catalog = stored.document.products;
   if (catalog.some((product) => product.ma === "A03")) {
     const removed = removeProductFromCatalog(catalog, "A03");
     if (!removed.ok) {

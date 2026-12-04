@@ -1,7 +1,7 @@
 import { coverSrc } from "@/lib/product-media";
 import { getProduct } from "@/lib/products";
 import { renderShareCard } from "@/lib/og-card";
-import { homeShareCardFields, productShareCardCopy } from "@/lib/share-card";
+import { productShareCardCopy } from "@/lib/share-card";
 import { loadSharePhoto } from "@/lib/share-photo";
 
 export const runtime = "nodejs";
@@ -24,6 +24,12 @@ export async function GET(
     return await renderShareCard({ ...productShareCardCopy(product), photo });
   } catch (error) {
     console.error("share product card failed", error instanceof Error ? error.message : "error");
-    return renderShareCard({ ...homeShareCardFields(), photo: null });
+    return new Response(null, {
+      status: 503,
+      headers: {
+        "Cache-Control": "no-store",
+        "Retry-After": "300",
+      },
+    });
   }
 }

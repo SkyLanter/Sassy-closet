@@ -9,11 +9,23 @@ on:
       - "sassy-closet-shop/**"
       - "data/held.json"
       - ".github/workflows/sassy-closet-shop.yml"
+      - "shared/**"
+      - "scripts/testdata/held-never-list-vectors.json"
+      - "scripts/testdata/gate-verdict-fixtures.json"
+      - "scripts/testdata/ma-normalization-vectors.json"
+      - "sassy-closet/lib/shop-catalog.ts"
+      - "sassy-closet/lib/shop-catalog-lock.ts"
   pull_request:
     paths:
       - "sassy-closet-shop/**"
       - "data/held.json"
       - ".github/workflows/sassy-closet-shop.yml"
+      - "shared/**"
+      - "scripts/testdata/held-never-list-vectors.json"
+      - "scripts/testdata/gate-verdict-fixtures.json"
+      - "scripts/testdata/ma-normalization-vectors.json"
+      - "sassy-closet/lib/shop-catalog.ts"
+      - "sassy-closet/lib/shop-catalog-lock.ts"
 
 jobs:
   check:

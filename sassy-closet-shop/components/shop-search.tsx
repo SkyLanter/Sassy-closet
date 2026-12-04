@@ -9,6 +9,7 @@ type ShopSearchContextValue = {
   draft: string | null;
   setDraft: (value: string | null) => void;
   clearSearch: () => void;
+  clearSearchDraft: () => void;
 };
 
 const ShopSearchContext = createContext<ShopSearchContextValue | null>(null);
@@ -32,6 +33,13 @@ export function ShopSearchProvider({
   const router = useRouter();
   const trimmed = initialQuery.trim();
   const [draft, setDraft] = useState<string | null>(trimmed ? trimmed : null);
+  const clearSearchDraft = useCallback(() => {
+    setDraft("");
+    if (typeof window === "undefined") {
+      return;
+    }
+    clearStoredShopSearch();
+  }, []);
   const clearSearch = useCallback(() => {
     setDraft("");
     if (typeof window === "undefined") {
@@ -46,8 +54,8 @@ export function ShopSearchProvider({
     }
   }, [router]);
   const value = useMemo(
-    () => ({ looks, draft, setDraft, clearSearch }),
-    [clearSearch, draft, looks],
+    () => ({ looks, draft, setDraft, clearSearch, clearSearchDraft }),
+    [clearSearch, clearSearchDraft, draft, looks],
   );
 
   return <ShopSearchContext.Provider value={value}>{children}</ShopSearchContext.Provider>;
@@ -60,6 +68,14 @@ export function onShopHomeClick(event: MouseEvent<HTMLAnchorElement>, clearSearc
   }
   event.preventDefault();
   clearSearch();
+}
+
+/** Plain click on an empty-search category chip drops the failed needle and follows the link. */
+export function onCategorySuggestClick(event: MouseEvent<HTMLAnchorElement>, clearSearchDraft: () => void): void {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+    return;
+  }
+  clearSearchDraft();
 }
 
 export function useShopSearch(): ShopSearchContextValue {

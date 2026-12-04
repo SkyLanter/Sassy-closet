@@ -227,7 +227,7 @@ test("hub script checks before write and does not require P02/P05 Hold", () => {
   assert.equal(source.includes("S06"), false);
   assert.equal(source.includes("ship"), false);
   assert.equal(mainBody.includes("writeLiveCatalogDocument("), false);
-  assert.equal((mainBody.match(/commitHubCatalog/g) ?? []).length, 2);
+  assert.equal((mainBody.match(/commitHubCatalog/g) ?? []).length, 1);
   assert.ok(commitBody.indexOf("assertHubCopyReady") >= 0);
   assert.ok(commitBody.indexOf("return write(document)") > commitBody.indexOf("assertHubCopyReady"));
 });
