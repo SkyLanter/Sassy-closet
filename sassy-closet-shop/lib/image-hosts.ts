@@ -57,6 +57,67 @@ export function remoteImageAllowed(src: string): boolean {
   );
 }
 
+/** A declared raster type. Missing, empty, and SVG are not images. */
+export function declaredRasterImageType(header: string | null): string | null {
+  const raw = (header ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+  if (!raw.startsWith("image/") || raw === "image/svg+xml") {
+    return null;
+  }
+  return raw;
+}
+
+const REMOTE_IMAGE_REDIRECT_HOPS = 2;
+const REMOTE_IMAGE_REDIRECT_STATUS = new Set([301, 302, 303, 307, 308]);
+
+/** Same host, still https, still on the shop image allowlist. Anything else is not followed. */
+function sameHostAllowedImage(current: string, location: string | null): string | null {
+  if (!location?.trim()) {
+    return null;
+  }
+  let from: URL;
+  let next: URL;
+  try {
+    from = new URL(current);
+    next = new URL(location, current);
+  } catch {
+    return null;
+  }
+  if (next.host !== from.host) {
+    return null;
+  }
+  if (!remoteImageAllowed(next.href)) {
+    return null;
+  }
+  return next.href;
+}
+
+/**
+ * Fetch one allowlisted https image.
+ * Redirects are manual: only a same-host https URL that `remoteImageAllowed` accepts is followed.
+ */
+export async function fetchAllowedRemoteImage(
+  src: string,
+  init: RequestInit = {},
+  fetchImpl: typeof fetch = fetch,
+): Promise<Response | null> {
+  if (!remoteImageAllowed(src)) {
+    return null;
+  }
+  let current = src;
+  for (let hop = 0; hop <= REMOTE_IMAGE_REDIRECT_HOPS; hop += 1) {
+    const response = await fetchImpl(current, { ...init, redirect: "manual" });
+    if (!REMOTE_IMAGE_REDIRECT_STATUS.has(response.status)) {
+      return response;
+    }
+    const next = sameHostAllowedImage(current, response.headers.get("location"));
+    if (!next) {
+      return null;
+    }
+    current = next;
+  }
+  return null;
+}
+
 /** Same-origin paths only. Remote catalog URLs stay a plain img. */
 export function shouldOptimizeImage(src: string): boolean {
   return src.startsWith("/") && !src.startsWith("//");

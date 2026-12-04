@@ -13,7 +13,8 @@ Modes:
   offline  --fixture STATUS_JSON: {"<url or products/MA/file>": 200|404|"error: X"}.
            No network at all; unknown URLs report "error: not-in-fixture".
 Deleting or changing Blob objects is Boss's call; this script never does it.
-Exit: 0 none exposed, 1 some exposed (WARN), 2 usage/input error.
+Exit: 0 none exposed, 1 some exposed (WARN), 2 usage/input error,
+3 every probe errored or the held list is empty.
 """
 from __future__ import annotations
 
@@ -120,7 +121,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.out_json:
         a.out_json.write_text(json.dumps(rep, indent=2) + "\n", encoding="utf-8")
     print(summary_line(rep))
-    return 1 if rep["exposed"] else 0
+    return hpc.outcome_exit(held, rep["rows"])
 
 
 if __name__ == "__main__":
