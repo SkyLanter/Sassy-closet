@@ -232,7 +232,8 @@ export function intakeToPrefill(submission: IntakeSubmission): IntakePrefill {
   const byName = new Map<string, PrefillColor>();
 
   function addColor(name: string, note: string, truth: ColorTruth, source: string) {
-    const clean = name.trim();
+    // "Đỏ" typed composed and the same word pasted decomposed are one color.
+    const clean = name.trim().normalize("NFC");
     if (!clean) {
       return;
     }
