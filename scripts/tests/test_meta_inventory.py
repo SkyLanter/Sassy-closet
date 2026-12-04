@@ -5,6 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
+import export_daily_inputs as edi  # noqa: E402
 import meta_inventory as mi  # noqa: E402
 
 FX = ROOT / "data" / "fixtures" / "meta-inventory"
@@ -92,3 +93,61 @@ def test_csv_export(tmp_path):
 
 def test_usage_error(tmp_path):
     assert mi.main([str(tmp_path / "missing.json"), "--snapshot", str(FX / "snapshot.json")]) == 2
+
+
+def test_held_live_ma_not_live_no_post():
+    rep = mi.reconcile(
+        [P("a", "Mã A09\nGiá $30")],
+        {"A09": 30.0, "G01": 20.0},
+        KNOWN | {"G01"},
+        HELD,
+        {},
+        set(),
+        ("fb",),
+    )
+    assert not any(f["flag"] == "live_no_post" and f["ma"] == "G01" for f in rep["flags"])
+
+
+def test_never_list_live_ma_not_live_no_post():
+    rep = mi.reconcile(
+        [P("a", "Mã A09\nGiá $30")],
+        {"A09": 30.0, "N01": 18.0},
+        KNOWN | {"N01"},
+        HELD,
+        {},
+        {"N01"},
+        ("fb",),
+    )
+    assert kinds(rep, "live_no_post") == []
+
+
+def test_export_snapshot_held_available_end_to_end(tmp_path, capsys):
+    snap = tmp_path / "snapshot.json"
+    snap.write_text(
+        json.dumps(edi.build("2026-11-29", {"A09": 30, "S14": 20}, {"S14"}, set(), None, [])),
+        encoding="utf-8",
+    )
+    held = tmp_path / "held.json"
+    held.write_text(json.dumps({"heldIncomplete": ["S14"], "neverList": []}), encoding="utf-8")
+    posts = tmp_path / "posts.json"
+    posts.write_text(
+        json.dumps([{
+            "id": "a",
+            "url": "u/a",
+            "platform": "fb",
+            "created_at": "",
+            "caption": "Mã A09\nGiá $30",
+            "media_type": "photo",
+        }]),
+        encoding="utf-8",
+    )
+    rc = mi.main([
+        str(posts),
+        "--snapshot", str(snap),
+        "--held", str(held),
+        "--approved", str(tmp_path / "none.json"),
+        "--platforms", "fb",
+        "--json",
+    ])
+    rep = json.loads(capsys.readouterr().out)
+    assert rc == 0 and rep["flags"] == []

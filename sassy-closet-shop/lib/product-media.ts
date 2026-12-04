@@ -15,6 +15,7 @@ export type MaMedia = {
  * Another mã never renders a held folder or a hub-ten folder.
  * Blob /uploads/, https URLs without /products/{folder}/, and extra folders
  * (rename A04 → A03) stay.
+ * `A2`, `A002`, and `a02` are the same folder as `A02`.
  */
 export function srcBelongsToMa(src: string, ma: string): boolean {
   const trimmed = src.trim();
@@ -26,17 +27,15 @@ export function srcBelongsToMa(src: string, ma: string): boolean {
   if (!match?.[1]) {
     return true;
   }
-  const folder = match[1];
-  if (canonicalMaSpelling(folder) === canonicalMaSpelling(ma)) {
+  const folder = match[1] ?? "";
+  const folderKey = canonicalMaSpelling(folder);
+  if (folderKey === canonicalMaSpelling(ma)) {
     return true;
   }
   if (isOffLiveSell(folder)) {
     return false;
   }
-  if (isKnownSeedMa(canonicalMaSpelling(folder))) {
-    return false;
-  }
-  return true;
+  return !isKnownSeedMa(folderKey);
 }
 
 export function ownMaImages(product: MaMedia): ProductImageAsset[] {

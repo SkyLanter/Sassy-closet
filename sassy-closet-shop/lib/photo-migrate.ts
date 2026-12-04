@@ -11,6 +11,7 @@
 
 import { createHash } from "node:crypto";
 import { catalogImagePrefix } from "@/lib/catalog-contract";
+import { fetchAllowedRemoteImage } from "@/lib/image-hosts";
 import type { CatalogDocument, Product, ProductImageAsset } from "@/lib/types";
 
 /** Binary upload port — mirrors the BlobCatalogPort pattern for images. */
@@ -163,16 +164,75 @@ export async function migrateExternalCoversToBlob(
   };
 }
 
-/** Default fetch implementation — 15s timeout, follows redirects. */
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+
+/**
+ * Default fetch implementation — 15s timeout, allowlisted hosts only.
+ * Redirects are followed at most twice, and only to a same-host https URL
+ * that the shop image allowlist accepts (see fetchAllowedRemoteImage).
+ * Bodies are capped at 8 MiB.
+ */
 export async function fetchImageBytes(url: string): Promise<{ bytes: Buffer; contentType: string }> {
-  const response = await fetch(url, {
+  const response = await fetchAllowedRemoteImage(url, {
     signal: AbortSignal.timeout(15_000),
     headers: { "User-Agent": "SassyCloset/1.0 (cover-migration)" },
   });
+  if (!response) {
+    throw new Error("image host or redirect not allowed");
+  }
   if (!response.ok) {
+    await response.body?.cancel().catch(() => {});
     throw new Error(`fetch failed (${response.status})`);
   }
   const contentType = response.headers.get("content-type")?.split(";")[0]?.trim() ?? "";
-  const bytes = Buffer.from(await response.arrayBuffer());
-  return { bytes, contentType };
+  const body = response.body;
+  const declaredLength = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_IMAGE_BYTES) {
+    if (body) {
+      try {
+        await body.cancel();
+      } catch {
+        // ignore cancel errors
+      }
+    }
+    throw new Error("image too large");
+  }
+  if (!body) {
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (bytes.length > MAX_IMAGE_BYTES) {
+      throw new Error("image too large");
+    }
+    return { bytes, contentType };
+  }
+  const reader = body.getReader();
+  const chunks: Buffer[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      if (!value) {
+        continue;
+      }
+      total += value.byteLength;
+      if (total > MAX_IMAGE_BYTES) {
+        try {
+          await reader.cancel();
+        } catch {
+          // ignore cancel errors
+        }
+        throw new Error("image too large");
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      // releaseLock can throw if a read is pending; never mask the real error
+    }
+  }
+  return { bytes: Buffer.concat(chunks, total), contentType };
 }

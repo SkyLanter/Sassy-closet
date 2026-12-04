@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { declaredRasterImageType, fetchAllowedRemoteImage, remoteImageAllowed } from "@/lib/image-hosts";
 
 const SHARE_PHOTO_TIMEOUT_MS = 3000;
 const SHARE_PHOTO_MAX_BYTES = 7_000_000;
@@ -7,7 +8,8 @@ const LOCAL_ROOTS = ["products/", "uploads/", "editorial/"] as const;
 
 export type SharePhoto = {
   data: Uint8Array;
-  mime: "image/jpeg" | "image/png";
+  /** Painting always re-encodes to JPEG with sharp (og-card photoDataUrl). */
+  mime: "image/jpeg" | "image/png" | "image/webp";
 };
 
 export type LoadSharePhotoOptions = {
@@ -29,6 +31,13 @@ export function sharePhotoFromBytes(bytes: Uint8Array): SharePhoto | null {
     bytes[3] === 0x47
   ) {
     return { data: bytes, mime: "image/png" };
+  }
+  if (
+    bytes.byteLength >= 12 &&
+    bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 && // RIFF
+    bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50 // WEBP
+  ) {
+    return { data: bytes, mime: "image/webp" };
   }
   return null;
 }
@@ -122,12 +131,19 @@ export async function loadSharePhoto(
     if (isSelfHostedUrl(url, options.requestUrl)) {
       return await readLocal(`${url.pathname}${url.search}`);
     }
+    if (!remoteImageAllowed(url.href)) {
+      return null;
+    }
     const fetchImpl = options.fetchImpl ?? fetch;
-    const response = await fetchImpl(url, {
-      redirect: "follow",
-      signal: AbortSignal.timeout(SHARE_PHOTO_TIMEOUT_MS),
-    });
-    if (!response.ok) {
+    const response = await fetchAllowedRemoteImage(
+      url.href,
+      { signal: AbortSignal.timeout(SHARE_PHOTO_TIMEOUT_MS) },
+      fetchImpl,
+    );
+    if (!response || !response.ok) {
+      return null;
+    }
+    if (!declaredRasterImageType(response.headers.get("content-type"))) {
       return null;
     }
     const length = Number(response.headers.get("content-length") ?? "");
