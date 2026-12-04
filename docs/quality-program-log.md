@@ -188,3 +188,29 @@ Hard recheck on `50da51b` (`scripts/hard_recheck.sh --base origin/main`) after `
 The commit that records this table is docs-only.
 
 PR: https://github.com/SkyLanter/Sassy-closet/pull/230 (draft).
+
+## 2026-11-02 — Daily snapshot checks every live S06 row
+
+The reduced daily shop check stopped at the first live S06. The snapshot already has that row at $25, so a later live row spelled S006, S6, or with spaces could carry another price and the check still passed. Every live row whose mã is S06 is now checked. A price of 25.0 still matches the lock. A row that is not live does not. No price is rewritten.
+
+Code: `scripts/daily_shop_check.py`. Tests: `scripts/tests/test_export_daily_inputs.py`.
+
+Hard recheck on `dad517f` (`scripts/hard_recheck.sh --base origin/main`) after `npm ci`: **PASS**. No step was SKIP.
+
+| step | status | detail |
+| --- | --- | --- |
+| git | PASS | conflict markers 0 |
+| pytest | PASS | 2118 passed, 7 skipped |
+| privacy | PASS | CLEAN |
+| intake npm test | PASS | 277 tests, 274 pass, 0 fail, 3 skipped |
+| intake tsc | PASS | ok |
+| shop npm test | PASS | 218 tests, 215 pass, 0 fail, 3 skipped |
+| shop tsc | PASS | ok |
+| diff-stat | PASS | 2 files, +55 / −3 |
+| working-tree | PASS | clean |
+| held-json | PASS | unchanged |
+| total | PASS | 197s, logs `out/recheck/20261102-215428-156487` |
+
+The commit that records this table is docs-only.
+
+PR: https://github.com/SkyLanter/Sassy-closet/pull/244 (draft).
