@@ -25,7 +25,7 @@ _MA_LABEL = re.compile(r"(?iu)(?:^|\n)[ \t]*(?:mã|ma|m)[ \t]+([A-Za-z]\d{2})\b"
 _MA_BARE = re.compile(r"(?iu)(?:^|\n)[ \t]*([A-Za-z]\d{2})[ \t]*(?:$|\n)")
 _MA_CODE = re.compile(r"[A-Z]\d{2}")
 # One written amount. "$1,025" is one figure, so the comma group stays with it.
-_NUM = r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?"
+_NUM = r"[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?"
 _YEN = re.compile(r"¥[ \t]*(?:" + _NUM + r")|(?<![A-Za-z\d.$])(?:" + _NUM + r")[ \t]*¥")
 _DOLLAR = re.compile(
     r"\$(?:[ \t]*(?:" + _NUM + r"))"

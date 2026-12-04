@@ -60,7 +60,7 @@ LOOSE_MA = re.compile(r"(?<![0-9A-Za-zÀ-ỹ])m(?:ã|a|ả|á|à|ạ)?\s*[:#.\-]
 # One written USD amount. "$1,025" is one thousand twenty-five, so a comma
 # group is read with the digits around it and never cut off at the comma.
 # The tidy spelling is a plain number, so a comma amount is malformed, not clean.
-_AMOUNT = r"(?:\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:[.,]\d{1,2})?)"
+_AMOUNT = r"(?:[1-9]\d{0,2}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:[.,]\d{1,2})?)"
 # The figure ends here: another digit, or a comma/dot that starts more digits, is
 # a truncated read. "Giá $25, size M" still ends at the comma-then-space.
 _AMOUNT_END = r"(?!\d|[.,]\d)"

@@ -115,6 +115,12 @@ def test_a_comma_that_is_not_an_amount_ends_the_figure():
     assert r.gia_usd == 28.0 and r.status == "PASS"
 
 
+def test_leading_zero_comma_group_does_not_crash():
+    """`$0,025.50` is not a thousands group; it must not raise in _usd."""
+    r = lint("Mã D06\nGiá $0,025.50")
+    assert r.status in ("PASS", "WARN", "FAIL")
+
+
 def test_s06_locked_even_if_snapshot_says_otherwise():
     r = cl.lint_post("u", "ig", "Mã S06\nGiá $30", {"S06": 30.0}, {"S06"}, set(), {})
     assert has(r, "s06_not_25")

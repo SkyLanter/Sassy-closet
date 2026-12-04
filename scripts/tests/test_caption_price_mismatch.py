@@ -368,6 +368,13 @@ def test_a_comma_that_is_not_an_amount_ends_the_figure() -> None:
     assert result.findings == ()
 
 
+def test_leading_zero_comma_group_does_not_crash() -> None:
+    """`$0,025.50` is not a thousands group; it must not raise in _decimal."""
+    catalog = {"A07": CatalogPrice("A07", Decimal("26"), "26")}
+    result = compare_prices([Caption("zero", "Mã A07\nGiá $0,025.50")], catalog)
+    assert isinstance(result, CompareResult)
+
+
 def test_source_stays_fixture_only() -> None:
     source = SCRIPT.read_text(encoding="utf-8").lower()
     for banned in (
