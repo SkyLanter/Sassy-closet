@@ -6,6 +6,12 @@ import { CATALOG_CACHE_TAG } from "@/lib/catalog-tag";
 import { invalidateLiveCatalogMemo } from "@/lib/catalog-store";
 import { MA_LETTERS, maLetter, normalizeMa } from "@/lib/ma";
 
+/**
+ * Warm fetches must not outlive the intake caller's 8s budget: two rounds of
+ * 3s stays under it, so a stuck origin cannot hold the revalidate POST open.
+ */
+export const WARM_TIMEOUT_MS = 3_000;
+
 function uniqueMas(mas: string[]): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
@@ -60,7 +66,10 @@ function shopWarmOrigin(): string | null {
 }
 
 /** Two public warms so the first ISR STALE does not keep a wrong price. */
-export async function warmShopPaths(paths: string[]): Promise<void> {
+export async function warmShopPaths(
+  paths: string[],
+  timeoutMs = WARM_TIMEOUT_MS,
+): Promise<void> {
   const origin = shopWarmOrigin();
   if (!origin) {
     return;
@@ -79,6 +88,7 @@ export async function warmShopPaths(paths: string[]): Promise<void> {
         try {
           await fetch(`${origin}${path}`, {
             cache: "no-store",
+            signal: AbortSignal.timeout(timeoutMs),
             headers: {
               "User-Agent": "SassyCloset-Warm/1.0",
               "Cache-Control": "no-cache",
