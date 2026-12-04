@@ -1,16 +1,28 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { copyText } from "@/lib/copy-text";
 import { copyMaDone, copyMaDoneAria, copyMaLabel } from "@/lib/pdp-copy";
 
 export function CopyMa({ ma }: { ma: string }) {
   const [copied, setCopied] = useState(false);
+  const resetTimer = useRef<number | undefined>(undefined);
+  const mounted = useRef(false);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      window.clearTimeout(resetTimer.current);
+    };
+  }, []);
 
   async function copy() {
     await copyText(ma);
+    if (!mounted.current) return;
+    window.clearTimeout(resetTimer.current);
     setCopied(true);
-    window.setTimeout(() => setCopied(false), 1600);
+    resetTimer.current = window.setTimeout(() => setCopied(false), 1600);
   }
 
   return (

@@ -31,11 +31,23 @@ test("admin price: ceil under $10 adds $2", () => {
     costCny: 30,
     costUsd: null,
     fx: FX_DEFAULT,
-    deboxUsd: 0.01,
+    deboxUsd: 0,
   });
   const landed = breakdown.landedUsd as number;
   const quoted = quoteSellUsd(landed);
   assert.ok(quoted.quotedUsd < UNDER_TEN_LIMIT_USD);
   assert.equal(quoted.sellUsd, quoted.quotedUsd + UNDER_TEN_BUMP_USD);
   assert.equal(breakdown.sellUsd, quoted.sellUsd);
+});
+
+test("admin price: a typed debox of 0 prices; blank or negative stays unknown", () => {
+  const zero = calcPricing({ costCny: 168, costUsd: null, fx: 6.723, deboxUsd: 0 });
+  assert.equal(typeof zero.sellUsd, "number");
+  assert.equal(zero.sellUsd, 34);              // 168/6.723 = 24.99 → /0.75 = 33.32 → 34
+  assert.ok(Math.abs((zero.landedUsd as number) - 168 / 6.723) < 1e-9);
+  for (const deboxUsd of [null, -1, Number.NaN]) {
+    const r = calcPricing({ costCny: 168, costUsd: null, fx: 6.723, deboxUsd });
+    assert.equal(r.sellUsd, null, String(deboxUsd));
+    assert.equal(r.landedUsd, null, String(deboxUsd));
+  }
 });
