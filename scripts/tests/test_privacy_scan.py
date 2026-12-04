@@ -413,9 +413,18 @@ def test_scanner_and_allowlist_files_stay_clean():
     assert "CLEAN" in r.stdout
 
 
-def test_branch_git_diff_against_main_is_clean():
-    """This branch's own added lines stay CLEAN under the repo allowlist."""
-    root = Path(__file__).resolve().parents[2]
-    r = run("--repo", str(root), "--git-diff", "origin/main..HEAD")
+def test_git_diff_allowlisted_addition_is_clean(tmp_path):
+    """--git-diff stays CLEAN for an allowlisted addition, with no remote ref."""
+    g = lambda *a: subprocess.run(["git", "-C", str(tmp_path), *a], check=True, capture_output=True)
+    g("init", "-q")
+    g("config", "user.email", "t@t.t")
+    g("config", "user.name", "t")
+    g("commit", "--allow-empty", "-qm", "a")
+    (tmp_path / "notes.md").write_text("mail zz.buyer@example.com\n", encoding="utf-8")
+    allow = tmp_path / "allow.json"
+    allow.write_text(json.dumps([{"path": "notes.md", "reason": "synthetic"}]), encoding="utf-8")
+    g("add", "notes.md")
+    g("commit", "-qm", "b")
+    r = run("--allowlist", str(allow), "--repo", str(tmp_path), "--git-diff", "HEAD~1..HEAD")
     assert r.returncode == 0, r.stdout + r.stderr
     assert "CLEAN" in r.stdout

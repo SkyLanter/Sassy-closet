@@ -216,7 +216,7 @@ def _oversize_hits(rel: str, allow: list[dict]) -> list[Hit]:
 def _single_file_rel(root: str) -> str:
     """Path as scanned. A relative path that escapes cwd is stored absolute, with '/'."""
     rel = os.path.relpath(root).replace(os.sep, "/")
-    if rel.startswith(".."):
+    if rel == ".." or rel.startswith("../"):
         return os.path.abspath(root).replace(os.sep, "/")
     return rel
 
