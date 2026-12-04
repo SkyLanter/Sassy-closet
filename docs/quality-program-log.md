@@ -162,3 +162,29 @@ Hard recheck on `d226007` (`scripts/hard_recheck.sh --base origin/main`) after `
 The commit that records this table is docs-only.
 
 PR: https://github.com/SkyLanter/Sassy-closet/pull/229 (draft).
+
+## 2026-11-02 — Cost-basis report keeps the other live mãs
+
+`cost_basis_reconcile.py` read a live catalog only as a products list, and only when every price was a finite number. A prices map (`prices`) crashed the run. So did one row that was not an object, a blank, a boolean, or junk text such as `oops`. `float(True)` would have been $1. NaN and Infinity were already left out. One bad row now stays out, and the other mãs are still reconciled. A finite number is unchanged, including 0. No price is rewritten.
+
+Code: `scripts/cost_basis_reconcile.py`. Tests: `scripts/tests/test_price_loaders_nonfinite.py`, `scripts/tests/test_cost_basis_ma_normalize.py`, `scripts/tests/test_cost_basis_reconcile.py`.
+
+Hard recheck on `50da51b` (`scripts/hard_recheck.sh --base origin/main`) after `npm ci`: **PASS**. No step was SKIP.
+
+| step | status | detail |
+| --- | --- | --- |
+| git | PASS | conflict markers 0 |
+| pytest | PASS | 2118 passed, 7 skipped |
+| privacy | PASS | CLEAN |
+| intake npm test | PASS | 277 tests, 274 pass, 0 fail, 3 skipped |
+| intake tsc | PASS | ok |
+| shop npm test | PASS | 218 tests, 215 pass, 0 fail, 3 skipped |
+| shop tsc | PASS | ok |
+| diff-stat | PASS | 4 files, +119 / −3 |
+| working-tree | PASS | clean |
+| held-json | PASS | unchanged |
+| total | PASS | 197s, logs `out/recheck/20261102-202117-100990` |
+
+The commit that records this table is docs-only.
+
+PR: https://github.com/SkyLanter/Sassy-closet/pull/230 (draft).
