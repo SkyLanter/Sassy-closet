@@ -68,7 +68,8 @@ def test_earlier_intake_spelling_off_lock_fails(tmp_path):
 def test_non_numeric_live_spelling_fails_without_aborting_the_table(tmp_path):
     path = _map(tmp_path, {"S006": "nope", "S06": 25}, {"S06": 25})
     assert drift.s06_intake_check(path)[0] == "FAIL"
-    assert drift.rows(path) == []
+    table = {row[0]: row for row in drift.rows(path)}
+    assert table["S06"][1] == "nope"
 
 
 def test_bool_live_is_not_the_lock(tmp_path):

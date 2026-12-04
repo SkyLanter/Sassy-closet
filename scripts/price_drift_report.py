@@ -64,6 +64,8 @@ def rows(fx=FX, seed=SEED):
             number = _finite(value)
             if number is not None:
                 present.add(number)
+            elif not _blank(value):
+                present.add(("bad", repr(value)))
         if len(present) > 1 or (m in intake and intake[m] is None):
             out.append((m, *vals))
     return out
@@ -90,7 +92,9 @@ def s06_intake_check(fx=FX):
 
 def fmt(v):
     number = _finite(v)
-    return "—" if number is None else f"{number:g}"
+    if number is not None:
+        return f"{number:g}"
+    return "—" if _blank(v) else repr(v)
 
 def main():
     print("| mã | live | hub | intake | seed products.json |")
