@@ -18,7 +18,7 @@ Product photos stay on Vercel Blob / CDN. Git keeps the existing `/products/...`
 
 Customer chrome is English. Product titles and metadata stay English. Product descriptions may include a short Vietnamese flavor line. This shop sells **mainly Taobao dropship**: customer messages → Boss sources/orders. Messenger first — Zelle as a method word only. No cart, no Square pretends, no invented ship $. Customers never see **Available / Hold / on hand / Status:** — those words stay in admin. Desktop Message stays on `https://m.me/61594312648057` in the **same tab**. iPhone/Android Message is a native `<a href="fb-messenger://user-thread/61594312648057">` so the Messenger **app** opens the Page thread — no `onClick`, no delayed fallback to `m.me` / messenger.com / Facebook profile (that timer is what forced Safari before). A separate **Open on web** text link still points at `https://m.me/61594312648057` for shoppers without the app. Do not `dns-prefetch` or `preconnect` `https://m.me`. Do not send the primary tap to facebook.com/messages, facebook.com/profile, or messenger.com web.
 
-The home hero is the **full D02 front+back diptych** (`/editorial/hero.jpg`, 3890×3890) shown as **two equal columns** (`hero-front.jpg` | `hero-back.jpg`) with a paper gap between them. Each panel is `object-contain` on warm paper `#faf7f4` so the full dress (head to shoes) stays in frame — editorial only, not a D02 product. Do not ship a front-only hero. Do not invent a D02 SKU. The homepage does not render the under-hero collection tile rail; categories stay in the header, Looks filters, `/c/{slug}`, and admin. Nav lists every letter (Tops, Bottoms, Skirts, Dresses, Jackets, Shoes/High heels 35–41, Bags, Accessories, Hair accessories, Jewelry, Sets, Other). Empty category pages are allowed. Looks with no own photos stay in admin, not the shop.
+The home hero is the **full D02 front+back diptych** (`/editorial/hero.jpg`, 3890×3890) shown as **two equal columns** (`hero-front.jpg` | `hero-back.jpg`) with a paper gap between them. Each panel is `object-contain` on warm paper `#faf7f4` so the full dress (head to shoes) stays in frame — editorial hero of the live D02 shop look. Do not ship a front-only hero. Do not invent a D02 look when the catalog has none. The homepage does not render the under-hero collection tile rail; categories stay in the header, Looks filters, `/c/{slug}`, and admin. Nav lists every letter (Tops, Bottoms, Skirts, Dresses, Jackets, Shoes/High heels 35–41, Bags, Accessories, Hair accessories, Jewelry, Sets, Other). Empty category pages are allowed. Looks with no own photos stay in admin, not the shop.
 
 ## Local run
 
@@ -40,13 +40,11 @@ Never commit secrets. Copy `.env.example` to `.env.local` for Blob/KV, or set th
 
 ## Catalog
 
-Default shop order (home Looks and `/c/{slug}`) is **Popular**: Facebook views high → low, engagement as the tie-break. That ranking is the first paint / hard refresh / new session default — shoppers do not have to pick it. A small **Popular** chip (with **Mã** as the other option) sits on Looks; Popular stays selected until someone taps Mã, and a reload returns to Popular.
+Default shop order (home Looks and `/c/{slug}`) is **Popular**: `data/popular-order.json` via `sortShopLooks(…, "popular")` → `sortByPopular`. That ranking is the first paint / hard refresh / new session default — shoppers do not have to pick it. A small **Popular** chip (with **Mã** as the other option) sits on Looks; Popular stays selected until someone taps Mã, and a reload returns to Popular.
 
-Source: Facebook Professional Dashboard → Content Library for Page `61594312648057` (90-day). Authoritative table: `data/ma-default-sort.csv` (aggregated views DESC, engagement DESC). `data/fb-ma-rank.json` is that table stamped onto catalog mãs as `fbRank` / `fbViews` / `fbEngagement` / `fbPosts`. `data/ma-engagement-rank.csv` is the raw per-post export for reference only.
+Popular is `data/popular-order.json`, read by `sortShopLooks(…, "popular")` → `sortByPopular`. `data/fb-ma-rank.json` is only a separate Facebook views file. Popular does not use it.
 
-Mãs in the CSV keep those fields on parse (CSV wins over any stale stored values). Mãs not in the CSV (no FB post yet, e.g. P05 / A09 / A12) have no rank and sort **after** every ranked look, then by **mã** (letter order A→O, then number: A09 before A12 before P05). Do not invent a missing mã to fill a hole. Admin `/admin` stays hub-ten-first, then extras.
-
-`npm run catalog:fb-rank` rebuilds `data/fb-ma-rank.json` from the CSV. `npm run smoke:fb-rank` checks CSV ↔ JSON, hub Looks order, and that Popular is the default state.
+Mãs listed in `data/popular-order.json` come first, in that order. Mãs not in that file come **after** every listed look, in catalog order. Do not invent a missing mã to fill a hole. Admin `/admin` stays hub-ten-first, then extras.
 
 `npm run smoke:search` checks header search on every shop page: exact catalog mã → `/m/{ma}`, name queries filter Looks, unknown mãs are not invented.
 
@@ -62,7 +60,7 @@ Mãs in the CSV keep those fields on parse (CSV wins over any stale stored value
 - `fitCm` — stored `{ bustChestCm, waistCm, lengthCm }` or nulls. Never guessed from a letter
 - `fulfillment` — `dropship` (default) or `on_hand` (only after Boss received the piece)
 - `sourceLink` — Taobao URL (`e.tb.cn`) if Boss pasted one; otherwise `null`. Never invented
-- `fbRank` / `fbViews` / `fbEngagement` / `fbPosts` — optional. Present only when the mã is in `data/ma-default-sort.csv`. Overlay on parse; not shown on customer tiles.
+- `fbRank` / `fbViews` / `fbEngagement` / `fbPosts` — optional. `data/fb-ma-rank.json` is a separate Facebook views file that Popular does not use. Not shown on customer tiles.
 - `settings` — announcement lines + Messenger / Facebook Page URL
 
 Writes always emit that document. A legacy array (string `images`, missing `colors`) still parses.
@@ -182,7 +180,7 @@ Catalog edits are on the intake app at `/admin/shop` with no password. See `sass
 
 `npm run prove:add-a03` writes A03 to the live catalog (local file here, Blob on Vercel). `npm run prove:add-a03-blob` proves the same Add on an in-memory `{SITE_ID}/catalog.v1.json` port: hub ten stay Message to buy, A03 is shop-visible, no invented Q01 / staff link.
 
-`npm run prove:enrich` checks the hub ten (recorded colors, empty sizes, staff links, P02/P05 Hold) and that A03 is shop-visible.
+`npm run prove:enrich` checks the hub ten (handoff-seed color ids and sizes, staff links, P02/P05 Hold) and that A03 is shop-visible.
 
 Craft notes (learn → apply): [docs/ai-clothing-shop/](./docs/ai-clothing-shop/).
 

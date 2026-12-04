@@ -80,10 +80,13 @@ export function calcPricing(input: PricingInput): PricingBreakdown {
   if (costUsd === null) {
     return empty;
   }
-  if (!finitePositive(input.deboxUsd)) {
+  // A typed 0 is a real debox (shared rule: unlisted letters are $0); null,
+  // NaN or negative stays unknown. Never default this field.
+  const debox = input.deboxUsd;
+  if (typeof debox !== "number" || !Number.isFinite(debox) || debox < 0) {
     return { ...empty, costUsd };
   }
-  const landed = costUsd + (input.deboxUsd as number);
+  const landed = costUsd + debox;
   const sell = sellUsdFromLanded(landed);
   return {
     costUsd,
