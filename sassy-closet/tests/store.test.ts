@@ -7,6 +7,7 @@ import { BlobError, BlobNotFoundError } from "@vercel/blob";
 import {
   copyStoreAndPhotos,
   createLocalBackend,
+  emptyStore,
   isMissingBlobError,
   parseStore,
   resetStoreBackendForTests,
@@ -310,6 +311,15 @@ describe("durable / local store", { concurrency: 1 }, () => {
     const ok = parseStore('{"nextId":3,"submissions":[{"ma":"P01"}],"fx":{"usd_cny":6.7,"updated":"2026-09-08"}}');
     assert.equal(ok.submissions[0].ma, "P01");
     assert.equal(ok.nextId, 3);
+  });
+
+  test("store FX fallback is the locked rate 6.723 (empty store and record without fx)", () => {
+    assert.equal(emptyStore().fx.usd_cny, 6.723);
+    const noFx = parseStore('{"nextId":2,"submissions":[{"ma":"P01"}]}');
+    assert.equal(noFx.fx.usd_cny, 6.723);
+    // A stored rate is never overridden by the default.
+    const withFx = parseStore('{"nextId":2,"submissions":[],"fx":{"usd_cny":7.1,"updated":"2026-10-01"}}');
+    assert.equal(withFx.fx.usd_cny, 7.1);
   });
 
   test("sanitizePhotoRel strips traversal", () => {
