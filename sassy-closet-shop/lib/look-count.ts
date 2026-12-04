@@ -11,6 +11,10 @@ export function lookCountLabel(count: number, more = false): string {
 
 export const FEATURED_ALL_ARIA = "Tất cả · All";
 
+export const CATEGORY_TRENDING_HEADING = "Thịnh hành · Trending";
+
+export const CATEGORY_ALL_CLOTHES_HEADING = "Tất cả quần áo · All clothes";
+
 export function collectionEmptyCopy(label: string, slug?: string): { title: string; body: string } {
   if (slug === "quan") {
     return {
