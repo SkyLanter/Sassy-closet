@@ -3,16 +3,18 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import urllib.request
+from decimal import Decimal
 from pathlib import Path
 
 from openpyxl import Workbook
 
 import freshness_check
 from freshness_check import ALIAS_ORIGIN, PRIMARY_ORIGIN, SELL_ORIGINS, SourceState
-from held_policy import load_held_policy
+from held_policy import HeldPolicy, load_held_policy
 from midnight_qc import (
     PR105_URL,
     SUMMARY_KEYS,
@@ -227,7 +229,8 @@ def test_passing_fixture_checks_counts_s06_and_held_404s() -> None:
         "## WARN / NOTE",
         "## FAIL",
         "## Every live mã",
-        "## Held, and Q02",
+        "## Held",
+        "## Q02",
         "## Sources",
     ):
         assert heading in markdown
@@ -384,20 +387,60 @@ def test_ops_held_pdp_200_fails_without_editing_held_json() -> None:
     assert (ROOT / "data" / "held.json").read_bytes() == HELD_BYTES
 
 
-def test_q02_404_is_not_a_fail_and_q02_on_blob_is() -> None:
-    absent, _markdown = _summary()
-    assert absent["q02Absent"] is True
-    assert absent["overall"] == "PASS"
+def _q02_live_payload() -> dict:
     payload = _passing_payload()
-    payload["blob"]["products"].append({"ma": "Q02", "priceUsd": 10, "titleEn": "Rejected", "status": "available"})
+    payload["blob"]["products"].append({"ma": "Q02", "priceUsd": 10, "titleEn": "Approved", "status": "available"})
     payload["hub"]["rows"].append({"ma": "Q02", "price_usd": "10"})
     payload["pdp"]["Q02"] = _hosts(200, "10")
     for origin in SELL_ORIGINS:
         payload["homes"][origin]["prices"]["Q02"] = "10"
-    live, _markdown = _summary(payload)
+    return payload
+
+
+def test_q02_absent_404_passes() -> None:
+    absent, markdown = _summary()
+    assert absent["q02Absent"] is True
+    assert absent["overall"] == "PASS"
+    assert "Q02 | absent | absent | 404 | no form | PASS unpublished" in markdown
+    assert "Not a never-list requirement" not in markdown
+
+
+def test_live_unheld_q02_is_a_normal_ma_not_a_fail() -> None:
+    """Boss 2026-10-12: Q02 is a normal mã. Approved and live, it is not q02-live."""
+    live, markdown = _summary(_q02_live_payload())
     assert live["q02Absent"] is False
-    assert live["overall"] == "FAIL"
-    assert live["dataOk"] == "FAIL"
+    assert live["overall"] == "PASS"
+    assert live["dataOk"] == "PASS"
+    assert live["sellSite"] == "PASS"
+    assert "q02-live" not in markdown
+    assert "W-q02" not in markdown
+    assert (ROOT / "data" / "held.json").read_bytes() == HELD_BYTES
+
+
+def test_held_live_q02_still_fails_under_normal_held_logic(monkeypatch) -> None:
+    real = load_held_policy()
+    held = HeldPolicy(held=(*real.held, "Q02"), never_list=real.never_list)
+    monkeypatch.setattr("midnight_qc.load_held_policy", lambda path=None: held)
+    summary, markdown = _summary(_q02_live_payload())
+    assert summary["overall"] == "FAIL"
+    assert summary["sellSite"] == "FAIL"
+    assert summary["dataOk"] == "FAIL"
+    assert summary["heldAbsent"] is False
+    assert "pdp-404:Q02" in markdown
+    assert "q02-live" not in markdown
+    assert (ROOT / "data" / "held.json").read_bytes() == HELD_BYTES
+
+
+def test_staged_q02_follows_the_normal_held_gap() -> None:
+    payload = _passing_payload()
+    payload["intake"]["submissions"].append(
+        {"ma": "Q02", "cost_cny": "0", "sell_usd": "", "created_at": "2026-11-29T00:00:00Z"}
+    )
+    summary, markdown = _summary(payload)
+    gap = [line for line in markdown.splitlines() if "W-held-gap" in line]
+    assert len(gap) == 1 and "Q02" in gap[0]
+    assert "W-q02" not in markdown
+    assert summary["overall"] == "PASS"  # fixture PDP for Q02 is 404 on both hosts
 
 
 def test_alias_and_home_price_mismatches_fail_sell() -> None:
@@ -425,6 +468,17 @@ def test_gail_in_catalog_text_sets_b01_referenced() -> None:
 def test_parse_home_prices_reads_embedded_price_usd() -> None:
     html = '{"ma":"S06","titleEn":"Washed distressed overalls","priceUsd":25}'
     assert parse_home_prices(html)["S06"] == 25
+
+
+def test_parse_home_prices_reads_escaped_flight_payload() -> None:
+    html = '\\"ma\\":\\"S06\\",\\"priceUsd\\":25,...\\"ma\\":\\"A05\\",\\"priceUsd\\":30'
+    prices = parse_home_prices(html)
+    assert prices == {"S06": Decimal("25"), "A05": Decimal("30")}
+    assert all(price is not None for price in prices.values())
+
+
+def test_parse_home_prices_empty_input_is_empty() -> None:
+    assert parse_home_prices("") == {}
 
 
 def test_cli_writes_reports_and_does_not_touch_held_or_network(tmp_path: Path, monkeypatch) -> None:
@@ -493,7 +547,7 @@ def test_live_fetch_uses_freshness_parsers_and_skips_taobao(monkeypatch) -> None
             if url.endswith("/S06"):
                 html = (
                     '<script type="application/ld+json">'
-                    '{"@type":"Product","offers":{"price":"25.00","priceCurrency":"USD"}}'
+                    '{"@type":"Product","sku":"S06","offers":{"price":"25.00","priceCurrency":"USD"}}'
                     "</script>"
                 )
                 return HttpResult(200, html.encode(), {}, None)
@@ -554,3 +608,21 @@ def test_script_does_not_duplicate_freshness_or_meta() -> None:
     assert "evaluate(" in source
     assert 'method="GET"' in source
     assert "does not write data/held.json" in source
+
+
+_TABLE_DELIM = re.compile(r"^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?$")
+
+
+def _md_cells(line: str) -> int:
+    return len(line.strip().strip("|").split("|"))
+
+
+def test_every_report_table_header_matches_its_delimiter() -> None:
+    """SP-6: GFM drops a table whose delimiter cell count differs from its header."""
+    _summary_dict, markdown = _summary()
+    lines = markdown.splitlines()
+    tables = [(lines[i - 1], line) for i, line in enumerate(lines) if i and _TABLE_DELIM.match(line)]
+    held_like = [h for h, _ in tables if h.startswith("mã | blob | hub | sell PDP")]
+    assert len(held_like) == 2, held_like          # ## Held and ## Q02 are both rendered
+    bad = [(h, delim) for h, delim in tables if _md_cells(h) != _md_cells(delim)]
+    assert bad == []
