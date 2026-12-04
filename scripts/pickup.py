@@ -125,7 +125,7 @@ def plan_pickups(events: list[PickupEvent], policy: HeldPolicy) -> list[PickupDe
                     code,
                     held=True,
                     quoted=None,
-                    flags=("no_price",),
+                    flags=("no_price",) if event.boss_approved else ("no_price", "boss_approval"),
                     reprice=False,
                     detail="no usable landed cost; held, no invented price",
                 )

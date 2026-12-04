@@ -23,7 +23,7 @@ def test_no_usable_cost_stays_held(cny: str, approved: bool) -> None:
     (d,) = plan_pickups([_event(cny, approved=approved)], load_held_policy())
     assert d.held is True
     assert d.quoted_usd is None
-    assert d.flags == ("no_price",)
+    assert d.flags == (("no_price",) if approved else ("no_price", "boss_approval"))
     assert d.blocks_live is True
     assert d.live is False and d.publish is False
     assert d.stored_cny == cny
