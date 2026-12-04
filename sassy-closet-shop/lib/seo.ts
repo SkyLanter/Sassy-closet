@@ -12,7 +12,7 @@ import {
   productShareDescription,
   productShareTitle,
 } from "@/lib/trust-copy";
-import type { MaLetter } from "@/lib/ma";
+import { canonicalMaSpelling, type MaLetter } from "@/lib/ma";
 import type { ShopLook } from "@/lib/shop-look";
 
 export function shopRobots(): Metadata["robots"] {
@@ -64,10 +64,10 @@ function shareImage(path: string, alt: string): NonNullable<Metadata["openGraph"
   ];
 }
 
-export function rootSeo(): Metadata {
+export function rootSeo(version?: string): Metadata {
   const origin = shopOrigin();
   const canonical = shopCanonical("/");
-  const images = shareImage("/opengraph-image", "Sassy Closet lookbook");
+  const images = shareImage(withShareVersion("/opengraph-image", version), "Sassy Closet lookbook");
   return {
     metadataBase: origin ? new URL(origin) : undefined,
     title: {
@@ -102,22 +102,26 @@ export function rootSeo(): Metadata {
   };
 }
 
+/** Share image path plus ?v=<catalog version>, so a crawler that caches per URL re-fetches after a catalog change. */
+function withShareVersion(path: string, version?: string): string {
+  const token = version?.trim();
+  return token ? `${path}?v=${encodeURIComponent(token)}` : path;
+}
+
 function productShareImages(
   product: ShopLook,
   version?: string,
 ): NonNullable<Metadata["openGraph"]>["images"] {
-  const token = version?.trim();
-  const path = token
-    ? `/share/m/${product.ma}?v=${encodeURIComponent(token)}`
-    : `/share/m/${product.ma}`;
-  return shareImage(path, productOgAlt(product));
+  return shareImage(withShareVersion(`/share/m/${product.ma}`, version), productOgAlt(product));
 }
 
 export function productSeo(product: ShopLook, version?: string): Metadata {
-  const title = productShareTitle(product);
-  const description = productShareDescription(product);
-  const canonical = shopCanonical(`/m/${product.ma}`);
-  const images = productShareImages(product, version);
+  const ma = canonicalMaSpelling(product.ma);
+  const titled = ma === product.ma ? product : { ...product, ma };
+  const title = productShareTitle(titled);
+  const description = productShareDescription(titled);
+  const canonical = shopCanonical(`/m/${ma}`);
+  const images = productShareImages(titled, version);
   return {
     title,
     description,
@@ -141,13 +145,13 @@ export function productSeo(product: ShopLook, version?: string): Metadata {
   };
 }
 
-export function categorySeo(type: MaLetter, lookCount?: number): Metadata {
+export function categorySeo(type: MaLetter, lookCount?: number, version?: string): Metadata {
   const { label } = categoryCopy(type);
   const slug = categorySlug(type);
   const description = categoryShareDescription(type, lookCount);
   const canonical = shopCanonical(`/c/${slug}`);
   const ogTitle = `${label} · ${SITE.name}`;
-  const images = shareImage(`/share/c/${slug}`, ogTitle);
+  const images = shareImage(withShareVersion(`/share/c/${slug}`, version), ogTitle);
   return {
     title: label,
     description,
@@ -171,9 +175,9 @@ export function categorySeo(type: MaLetter, lookCount?: number): Metadata {
   };
 }
 
-export function trustPageSeo(title: string, description: string, path: string): Metadata {
+export function trustPageSeo(title: string, description: string, path: string, version?: string): Metadata {
   const canonical = shopCanonical(path);
-  const images = shareImage("/opengraph-image", `${title} · ${SITE.name}`);
+  const images = shareImage(withShareVersion("/opengraph-image", version), `${title} · ${SITE.name}`);
   return {
     title,
     description,
@@ -245,7 +249,9 @@ export function notFoundSeo(): Metadata {
 }
 
 export function productJsonLd(product: ShopLook): Record<string, unknown> {
-  const canonical = shopCanonical(`/m/${product.ma}`);
+  const ma = canonicalMaSpelling(product.ma);
+  const titled = ma === product.ma ? product : { ...product, ma };
+  const canonical = shopCanonical(`/m/${ma}`);
   const photos = product.images
     .map((image) => absoluteMedia(image.src.trim()))
     .filter((src) => src.length > 0);
@@ -260,9 +266,9 @@ export function productJsonLd(product: ShopLook): Record<string, unknown> {
   const jsonLd: Record<string, unknown> = {
     "@context": "https://schema.org",
     "@type": "Product",
-    name: productShareTitle(product),
-    description: productShareDescription(product),
-    sku: product.ma,
+    name: productShareTitle(titled),
+    description: productShareDescription(titled),
+    sku: ma,
     inLanguage: "en",
     brand: {
       "@type": "Brand",
