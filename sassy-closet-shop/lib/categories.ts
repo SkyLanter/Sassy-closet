@@ -48,8 +48,15 @@ export function categorySectionId(type: MaLetter): string {
  */
 export function categoryChipHref(pathname: string, type: MaLetter): string {
   const hash = `#${categorySectionId(type)}`;
-  if (pathname === "/" || pathname.startsWith("/c/")) {
+  if (pathname === "/") {
     return hash;
+  }
+  if (pathname.startsWith("/c/")) {
+    const route = categoryHref(type);
+    if (pathname === route) {
+      return hash;
+    }
+    return `${route}${hash}`;
   }
   return `${categoryHref(type)}${hash}`;
 }

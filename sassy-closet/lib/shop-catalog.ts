@@ -1,3 +1,4 @@
+import { isHeldIncompleteMa, isNeverListMa } from "@/lib/held-incomplete";
 import { normalizeMa as canonicalMa } from "@/lib/mint";
 import { callShopRevalidate, readShopRevalidateConfig } from "@/lib/shop-revalidate";
 
@@ -33,6 +34,17 @@ export type ShopCatalogPort = {
   write(body: string): Promise<{ url: string }>;
 };
 
+export const SHOP_CATALOG_CONFLICT_ERROR =
+  "The shop catalog changed since this save read it, or the last save has not reached Blob's cache yet. Nothing was written. Wait a minute, reload, and save again.";
+
+/** Thrown by a port when the stored catalog is not the version it read (Blob ifMatch). */
+export class ShopCatalogConflictError extends Error {
+  constructor() {
+    super("Shop catalog changed since it was read.");
+    this.name = "ShopCatalogConflictError";
+  }
+}
+
 export type ShopCatalogSaveResult =
   | {
       ok: true;
@@ -44,7 +56,7 @@ export type ShopCatalogSaveResult =
     }
   | {
       ok: false;
-      status: 400 | 404 | 502 | 503;
+      status: 400 | 404 | 409 | 502 | 503;
       error: string;
       blobWritten: boolean;
       ma?: string;
@@ -85,12 +97,27 @@ function readPrice(value: unknown, ma: string): number | null | string {
   return cents / 100;
 }
 
+/** Shop-tools save must leave S06 available at $25. Other mãs are not listed here. */
+const S06_MA = "S06";
+const S06_AVAILABLE_USD = 25;
+
 function pairingError(status: ShopCatalogStatus, priceUsd: number | null, ma: string): string | null {
   switch (status) {
     case "hold":
       return priceUsd === null ? null : `Hold ${ma} cannot have a USD price.`;
-    case "available":
-      return priceUsd === null ? `Available ${ma} needs a USD price.` : null;
+    case "available": {
+      if (priceUsd === null) {
+        return `Available ${ma} needs a USD price.`;
+      }
+      if (Number.isFinite(priceUsd) && priceUsd > 0) {
+        return null;
+      }
+      // $0 is not a sellable price. S06 still answers through the existing $25 lock.
+      if (ma === S06_MA) {
+        return null;
+      }
+      return `Available ${ma} needs a USD price above $0.`;
+    }
     case "sold":
       return null;
     default: {
@@ -99,10 +126,6 @@ function pairingError(status: ShopCatalogStatus, priceUsd: number | null, ma: st
     }
   }
 }
-
-/** Shop-tools save must leave S06 available at $25. Other mãs are not listed here. */
-const S06_MA = "S06";
-const S06_AVAILABLE_USD = 25;
 
 function lockedS06Error(ma: string, status: ShopCatalogStatus, priceUsd: number | null): string | null {
   if (ma !== S06_MA) {
@@ -202,10 +225,16 @@ export function listShopCatalog(document: unknown): ShopCatalogList {
   return { ok: true, products, updatedAt, siteId: SHOP_CATALOG_SITE_ID };
 }
 
+export type ShopCatalogOffLiveChecker = {
+  isHeld?: (ma: string) => boolean;
+  isNeverList?: (ma: string) => boolean;
+};
+
 export function applyShopCatalogPatch(
   document: unknown,
   patch: unknown,
   nowIso: string,
+  checker?: ShopCatalogOffLiveChecker,
 ):
   | { ok: true; document: Record<string, unknown>; json: string; ma: string; updatedAt: string }
   | { ok: false; error: string } {
@@ -292,6 +321,16 @@ export function applyShopCatalogPatch(
   if (locked) {
     return { ok: false, error: locked };
   }
+  const isHeld = checker?.isHeld ?? isHeldIncompleteMa;
+  const isNeverList = checker?.isNeverList ?? isNeverListMa;
+  if (status === "available") {
+    if (isHeld(ma)) {
+      return { ok: false, error: `Held ${ma} cannot be available.` };
+    }
+    if (isNeverList(ma)) {
+      return { ok: false, error: `Never-list ${ma} cannot be available.` };
+    }
+  }
   product.status = status;
   product.priceUsd = priceUsd;
 
@@ -347,19 +386,54 @@ export function memoryShopCatalogPort(initial: unknown | null): ShopCatalogPort 
   };
 }
 
+/**
+ * One catalog file. Each save reads the whole document and writes it back.
+ * This queue orders saves inside one process. It cannot see a stale CDN read
+ * or another instance, so the Vercel port also writes with Blob `ifMatch` on
+ * the ETag it read; a mismatch refuses the save with 409 (no auto-merge).
+ */
+let shopCatalogWrite: Promise<unknown> = Promise.resolve();
+
+function enqueueShopCatalogWrite<T>(job: () => Promise<T>): Promise<T> {
+  const run = shopCatalogWrite.then(job, job);
+  shopCatalogWrite = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
 export async function saveShopCatalogProduct(
   port: ShopCatalogPort,
   patch: unknown,
   options?: {
     now?: string;
     revalidate?: () => Promise<{ ok: true } | { ok: false; error: string }>;
+    checker?: ShopCatalogOffLiveChecker;
+  },
+): Promise<ShopCatalogSaveResult> {
+  return enqueueShopCatalogWrite(() => writeShopCatalogProduct(port, patch, options));
+}
+
+async function writeShopCatalogProduct(
+  port: ShopCatalogPort,
+  patch: unknown,
+  options?: {
+    now?: string;
+    revalidate?: () => Promise<{ ok: true } | { ok: false; error: string }>;
+    checker?: ShopCatalogOffLiveChecker;
   },
 ): Promise<ShopCatalogSaveResult> {
   const current = await port.read();
   if (current === null) {
     return { ok: false, status: 404, error: "Shop catalog is missing.", blobWritten: false };
   }
-  const applied = applyShopCatalogPatch(current, patch, options?.now ?? new Date().toISOString());
+  const applied = applyShopCatalogPatch(
+    current,
+    patch,
+    options?.now ?? new Date().toISOString(),
+    options?.checker,
+  );
   if (!applied.ok) {
     return { ok: false, status: 400, error: applied.error, blobWritten: false };
   }
@@ -369,7 +443,14 @@ export async function saveShopCatalogProduct(
       return { ok: false, status: 503, error: config.error, blobWritten: false };
     }
   }
-  await port.write(applied.json);
+  try {
+    await port.write(applied.json);
+  } catch (error) {
+    if (error instanceof ShopCatalogConflictError) {
+      return { ok: false, status: 409, error: SHOP_CATALOG_CONFLICT_ERROR, blobWritten: false, ma: applied.ma };
+    }
+    throw error;
+  }
   const refreshed = await (options?.revalidate ?? (() => callShopRevalidate()))();
   if (!refreshed.ok) {
     return {
