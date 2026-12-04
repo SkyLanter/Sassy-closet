@@ -181,6 +181,7 @@ export async function fetchImageBytes(url: string): Promise<{ bytes: Buffer; con
     throw new Error("image host or redirect not allowed");
   }
   if (!response.ok) {
+    await response.body?.cancel().catch(() => {});
     throw new Error(`fetch failed (${response.status})`);
   }
   const contentType = response.headers.get("content-type")?.split(";")[0]?.trim() ?? "";
@@ -206,24 +207,32 @@ export async function fetchImageBytes(url: string): Promise<{ bytes: Buffer; con
   const reader = body.getReader();
   const chunks: Buffer[] = [];
   let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) {
-      break;
-    }
-    if (!value) {
-      continue;
-    }
-    total += value.byteLength;
-    if (total > MAX_IMAGE_BYTES) {
-      try {
-        await reader.cancel();
-      } catch {
-        // ignore cancel errors
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
       }
-      throw new Error("image too large");
+      if (!value) {
+        continue;
+      }
+      total += value.byteLength;
+      if (total > MAX_IMAGE_BYTES) {
+        try {
+          await reader.cancel();
+        } catch {
+          // ignore cancel errors
+        }
+        throw new Error("image too large");
+      }
+      chunks.push(Buffer.from(value));
     }
-    chunks.push(Buffer.from(value));
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      // releaseLock can throw if a read is pending; never mask the real error
+    }
   }
-  return { bytes: Buffer.concat(chunks), contentType };
+  return { bytes: Buffer.concat(chunks, total), contentType };
 }
