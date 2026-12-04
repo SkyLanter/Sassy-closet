@@ -147,3 +147,36 @@ test("public product image route serves only shop-visible photos", async () => {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test("a catalog outage on the product image route is 503 no-store", async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "shop-photo-catalog-down-"));
+  const cwd = process.cwd();
+  const savedEnv = { ...process.env };
+  for (const key of Object.keys(process.env)) {
+    if (/^(BLOB_|KV_|VERCEL|UPSTASH_)/.test(key)) {
+      delete process.env[key];
+    }
+  }
+  try {
+    fs.mkdirSync(path.join(tmp, "data"), { recursive: true });
+    fs.writeFileSync(path.join(tmp, "data", "live-catalog.json"), "{");
+    process.chdir(tmp);
+    const { invalidateLiveCatalogMemo } = await import("../lib/catalog-store");
+    invalidateLiveCatalogMemo();
+    const { GET } = await import("../app/products/[ma]/[file]/route");
+    const response = await GET(new Request("https://example.invalid/products/A01/cover.jpg"), {
+      params: Promise.resolve({ ma: "A01", file: "cover.jpg" }),
+    });
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    const body = Buffer.from(await response.arrayBuffer());
+    assert.equal(body.includes(Buffer.from("cover")), false);
+    assert.match(body.toString("utf8"), /Unavailable/);
+  } finally {
+    process.chdir(cwd);
+    process.env = savedEnv;
+    const { invalidateLiveCatalogMemo } = await import("../lib/catalog-store");
+    invalidateLiveCatalogMemo();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

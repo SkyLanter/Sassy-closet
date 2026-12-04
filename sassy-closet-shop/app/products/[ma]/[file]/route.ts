@@ -10,6 +10,7 @@ import { isOffLiveSell } from "@/lib/held-incomplete";
 import { declaredRasterImageType, fetchAllowedRemoteImage, remoteImageAllowed } from "@/lib/image-hosts";
 import { localPublicPath } from "@/lib/share-photo";
 import { shopVisibleProducts } from "@/lib/site-settings";
+import type { CatalogDocument } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -168,7 +169,15 @@ export async function GET(
     return new NextResponse("Not found", { status: 404, headers: NO_STORE_HEADERS });
   }
 
-  const document = await readLiveCatalogDocumentForShop();
+  let document: CatalogDocument;
+  try {
+    document = await readLiveCatalogDocumentForShop();
+  } catch {
+    return new NextResponse("Unavailable", {
+      status: 503,
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
   const product = shopVisibleProducts(document.products).find((item) => normalizeMa(item.ma) === ma);
   if (!product) {
     return new NextResponse("Not found", { status: 404, headers: NO_STORE_HEADERS });
