@@ -1,4 +1,4 @@
-import { isHeldIncompleteMa } from "@/lib/held-incomplete";
+import { isHeldIncompleteMa, isNeverListMa } from "@/lib/held-incomplete";
 import { normalizeMa as canonicalMa } from "@/lib/mint";
 import { callShopRevalidate, readShopRevalidateConfig } from "@/lib/shop-revalidate";
 
@@ -225,10 +225,16 @@ export function listShopCatalog(document: unknown): ShopCatalogList {
   return { ok: true, products, updatedAt, siteId: SHOP_CATALOG_SITE_ID };
 }
 
+export type ShopCatalogOffLiveChecker = {
+  isHeld?: (ma: string) => boolean;
+  isNeverList?: (ma: string) => boolean;
+};
+
 export function applyShopCatalogPatch(
   document: unknown,
   patch: unknown,
   nowIso: string,
+  checker?: ShopCatalogOffLiveChecker,
 ):
   | { ok: true; document: Record<string, unknown>; json: string; ma: string; updatedAt: string }
   | { ok: false; error: string } {
@@ -315,8 +321,15 @@ export function applyShopCatalogPatch(
   if (locked) {
     return { ok: false, error: locked };
   }
-  if (status === "available" && isHeldIncompleteMa(ma)) {
-    return { ok: false, error: `Held ${ma} cannot be available.` };
+  const isHeld = checker?.isHeld ?? isHeldIncompleteMa;
+  const isNeverList = checker?.isNeverList ?? isNeverListMa;
+  if (status === "available") {
+    if (isHeld(ma)) {
+      return { ok: false, error: `Held ${ma} cannot be available.` };
+    }
+    if (isNeverList(ma)) {
+      return { ok: false, error: `Never-list ${ma} cannot be available.` };
+    }
   }
   product.status = status;
   product.priceUsd = priceUsd;
@@ -396,6 +409,7 @@ export async function saveShopCatalogProduct(
   options?: {
     now?: string;
     revalidate?: () => Promise<{ ok: true } | { ok: false; error: string }>;
+    checker?: ShopCatalogOffLiveChecker;
   },
 ): Promise<ShopCatalogSaveResult> {
   return enqueueShopCatalogWrite(() => writeShopCatalogProduct(port, patch, options));
@@ -407,13 +421,19 @@ async function writeShopCatalogProduct(
   options?: {
     now?: string;
     revalidate?: () => Promise<{ ok: true } | { ok: false; error: string }>;
+    checker?: ShopCatalogOffLiveChecker;
   },
 ): Promise<ShopCatalogSaveResult> {
   const current = await port.read();
   if (current === null) {
     return { ok: false, status: 404, error: "Shop catalog is missing.", blobWritten: false };
   }
-  const applied = applyShopCatalogPatch(current, patch, options?.now ?? new Date().toISOString());
+  const applied = applyShopCatalogPatch(
+    current,
+    patch,
+    options?.now ?? new Date().toISOString(),
+    options?.checker,
+  );
   if (!applied.ok) {
     return { ok: false, status: 400, error: applied.error, blobWritten: false };
   }

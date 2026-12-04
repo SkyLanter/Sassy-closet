@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { getFx, setFx } from "@/lib/store";
 import { storeUnavailableResponse } from "@/lib/store-unavailable";
 
+const MIN_USD_CNY = 5;
+const MAX_USD_CNY = 10;
+
 export async function GET() {
   try {
     return NextResponse.json(await getFx());
@@ -22,6 +25,14 @@ export async function POST(request: Request) {
     if (!Number.isFinite(usdCny) || usdCny <= 0) {
       return NextResponse.json(
         { error: "Tỷ giá phải là số dương, vd 6.71" },
+        { status: 400 },
+      );
+    }
+    if (usdCny < MIN_USD_CNY || usdCny > MAX_USD_CNY) {
+      return NextResponse.json(
+        {
+          error: `Tỷ giá phải nằm trong khoảng ${MIN_USD_CNY}–${MAX_USD_CNY} ¥ / 1 USD`,
+        },
         { status: 400 },
       );
     }
