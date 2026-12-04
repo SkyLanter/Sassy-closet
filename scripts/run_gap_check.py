@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import fnmatch
+import glob
 import json
 import os
 import sys
@@ -88,9 +89,50 @@ def _half_written(target: Path, job: dict, root: Path) -> list[str]:
     return probs
 
 
+def state_at(value: object) -> datetime | None:
+    """A state file's "at" as an aware instant, or None when it is not an ISO time.
+
+    A stamp with no zone is read as UTC, the same clock this module uses for
+    `now` and for its mtime fallback. The stored text is never rewritten.
+    """
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not text:
+        return None
+    try:
+        stamp = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    return stamp if stamp.tzinfo is not None else stamp.replace(tzinfo=timezone.utc)
+
+
 def _today(job: dict, now: datetime) -> tuple[date, bool]:
     local = now.astimezone(ZoneInfo(job["timezone"]))
     return local.date(), local.hour >= int(job.get("expected_hour", 0))
+
+
+def _date_in_path(rel: str, pattern: str) -> date | None:
+    """The date a stored path encodes, when it matches the pattern.
+
+    `{date}` may sit in any path component (`out/{date}/summary.md`), so the
+    whole relative path is anchored-matched rather than just the last name.
+    A sibling that merely contains a date is not mistaken for this job's output.
+    """
+    if "{date}" not in pattern:
+        return None
+    pieces = pattern.split("{date}")
+    if len(pieces) != 2:
+        return None  # more than one {date}: ambiguous, do not guess
+    pre, post = pieces
+    if not rel.startswith(pre) or not rel.endswith(post):
+        return None
+    if len(rel) != len(pre) + 10 + len(post):
+        return None
+    try:
+        return date.fromisoformat(rel[len(pre):len(pre) + 10])
+    except ValueError:
+        return None
 
 
 def check_dated(job: dict, root: Path, now: datetime, days: int) -> dict:
@@ -106,19 +148,15 @@ def check_dated(job: dict, root: Path, now: datetime, days: int) -> dict:
             pr = _half_written(t, job, root)
             if pr:
                 half[d.isoformat()] = pr
-    # last output over everything on disk (not only the window)
+    # last output over everything on disk (not only the window). {date} may sit in any
+    # path component (`out/{date}/summary.md`), so the whole pattern is globbed instead
+    # of assuming the date is part of the final name.
     pat = job["pattern"].rstrip("/")
-    parent = (root / pat).parent
-    pre, post = Path(pat).name.split("{date}")
     alld = []
-    if parent.is_dir():
-        for e in parent.iterdir():
-            n = e.name
-            if n.startswith(pre) and n.endswith(post) and len(n) == len(pre) + 10 + len(post):
-                try:
-                    alld.append(date.fromisoformat(n[len(pre):len(pre) + 10]))
-                except ValueError:
-                    pass
+    for hit in sorted(glob.glob(str(root / pat.format(date="*")))):
+        found = _date_in_path(Path(hit).relative_to(root).as_posix(), pat)
+        if found is not None:
+            alld.append(found)
     last = max(alld) if alld else None
     missing = [d for d in window if d not in present]
     # today's slot only counts as missing once past the expected hour
@@ -152,8 +190,10 @@ def check_state(job: dict, root: Path, now: datetime, days: int) -> dict:
             probs.append(f"zero-byte {job['pattern']}")
         else:
             try:
-                at = datetime.fromisoformat(json.loads(p.read_text(encoding="utf-8"))["at"])
+                at = state_at(json.loads(p.read_text(encoding="utf-8"))["at"])
             except Exception:  # noqa: BLE001
+                at = None
+            if at is None:
                 probs.append(f"bad JSON or no 'at' in {job['pattern']}")
         # unreadable state: date from mtime, but it counts as stale (no trusted run time)
         seen = at or datetime.fromtimestamp(p.stat().st_mtime, tz=timezone.utc)
