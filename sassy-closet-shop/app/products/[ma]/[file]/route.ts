@@ -9,6 +9,8 @@ import { isSellableMa } from "@/lib/sell-contract";
 import { isOffLiveSell } from "@/lib/held-incomplete";
 import { declaredRasterImageType, fetchAllowedRemoteImage, remoteImageAllowed } from "@/lib/image-hosts";
 import { localPublicPath } from "@/lib/share-photo";
+import { shopVisibleProducts } from "@/lib/site-settings";
+import type { CatalogDocument } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -167,15 +169,23 @@ export async function GET(
     return new NextResponse("Not found", { status: 404, headers: NO_STORE_HEADERS });
   }
 
+  let document: CatalogDocument;
+  try {
+    document = await readLiveCatalogDocumentForShop();
+  } catch {
+    return new NextResponse("Unavailable", {
+      status: 503,
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
+  const product = shopVisibleProducts(document.products).find((item) => normalizeMa(item.ma) === ma);
+  if (!product) {
+    return new NextResponse("Not found", { status: 404, headers: NO_STORE_HEADERS });
+  }
+
   const named = await readPublicNamedFile(ma, file);
   if (named) {
     return imageResponse(named);
-  }
-
-  const document = await readLiveCatalogDocumentForShop();
-  const product = document.products.find((item) => item.ma === ma);
-  if (!product) {
-    return new NextResponse("Not found", { status: 404, headers: NO_STORE_HEADERS });
   }
 
   const wanted = product.images.find((image) => {
