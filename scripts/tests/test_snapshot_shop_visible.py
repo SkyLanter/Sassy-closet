@@ -15,7 +15,7 @@ def _write(path, data):
 
 def export_snapshot(tmp_path, products, held=(), intake=None):
     cat = _write(tmp_path / "catalog.json", {"products": products})
-    held_path = _write(tmp_path / "held.json", {"heldIncomplete": list(held), "neverList": []})
+    held_path = _write(tmp_path / "held.json", {"heldIncomplete": list(held) or ["Z99"], "neverList": []})
     out = tmp_path / "daily-inputs"
     argv = ["--live", str(cat), "--held", str(held_path), "--date", DATE, "--out-dir", str(out)]
     if intake is not None:
@@ -132,7 +132,7 @@ def test_s06_live_30_still_fails(tmp_path):
 
 def test_cli_writes_hold_as_live(tmp_path):
     cat = _write(tmp_path / "catalog.json", {"products": [{"ma": "K03", "status": "hold", "priceUsd": 30}]})
-    held = _write(tmp_path / "held.json", {"heldIncomplete": [], "neverList": []})
+    held = _write(tmp_path / "held.json", {"heldIncomplete": ["Z99"], "neverList": []})
     out = tmp_path / "daily-inputs"
     rc = x.main(["--live", str(cat), "--held", str(held), "--date", DATE,
                  "--out-dir", str(out)])

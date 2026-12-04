@@ -22,7 +22,7 @@ import json
 import re
 import sys
 from pathlib import Path
-from held_policy import norm_ma
+from held_policy import load_held_policy, norm_ma
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUT = ROOT / "data" / "daily-inputs"
@@ -71,8 +71,8 @@ def load_live(path: Path) -> dict:
 
 
 def load_held(path: Path) -> set:
-    data = json.loads(path.read_text(encoding="utf-8"))
-    return {_ma(m) for m in data.get("heldIncomplete", []) + data.get("neverList", [])}
+    policy = load_held_policy(path)
+    return set(policy.held) | set(policy.never_list)
 
 
 def load_shop_visible(path: Path) -> set:
