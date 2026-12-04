@@ -21,6 +21,7 @@ if str(_SCRIPTS) not in sys.path:
 
 from held_policy import HeldPolicy, load_held_policy, norm_ma
 
+_ROOT = Path(__file__).resolve().parents[1]
 _BLANK = frozenset(
     {
         "",
@@ -246,10 +247,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", required=True, help="Directory for the markdown report and JSON sibling.")
     parser.add_argument("--held", default="", help="Held-list JSON to read. Defaults to data/held.json.")
     args = parser.parse_args(argv)
-    if _is_live_target(args.fixture) or _is_live_target(args.held):
+    if any(_is_live_target(value) for value in (args.fixture, args.held, args.out)):
         print("Live intake is not read. Pass a fixture file.", file=sys.stderr)
         return 2
     fixture = Path(args.fixture)
+    out_dir = Path(args.out)
+    if _reserved_output(out_dir) or _same_file(out_dir, fixture):
+        print(f"Report path is reserved: {out_dir}", file=sys.stderr)
+        return 2
     if not fixture.is_file():
         print(f"Fixture not found: {fixture}", file=sys.stderr)
         return 2
@@ -258,10 +263,10 @@ def main(argv: list[str] | None = None) -> int:
         rows = load_rows(payload)
         policy = load_held_policy(Path(args.held) if args.held else None)
         report = flag_intake_shop_links(rows, policy)
+        markdown_path, _json_path = write_report(report, out_dir)
     except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as error:
         print(str(error), file=sys.stderr)
         return 2
-    markdown_path, _json_path = write_report(report, Path(args.out))
     print(f"Intake shop link flags: {report.flag_count}")
     print(f"report: {markdown_path}")
     return 1 if report.flag_count else 0
@@ -330,7 +335,27 @@ def _md(value: str) -> str:
 
 def _is_live_target(value: str) -> bool:
     text = value.strip().casefold()
-    return "://" in text or text.startswith("blob:") or text.startswith("http")
+    return "://" in text or text.startswith("//") or text.startswith("blob:") or text.startswith("http")
+
+
+def _reserved_output(path: Path) -> bool:
+    resolved = path.resolve()
+    reserved = (
+        (_ROOT / "data").resolve(),
+        (_ROOT / "sassy-closet-shop" / "data").resolve(),
+        (_ROOT / "sassy-closet" / "data").resolve(),
+    )
+    for folder in reserved:
+        if resolved == folder or folder in resolved.parents:
+            return True
+    return False
+
+
+def _same_file(out_dir: Path, source: Path) -> bool:
+    try:
+        return out_dir.resolve() == source.resolve()
+    except OSError:
+        return False
 
 
 if __name__ == "__main__":

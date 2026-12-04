@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CatalogList } from "@/app/admin/catalog-list";
@@ -75,6 +75,23 @@ export function AdminConsole({
   const [products, setProducts] = useState(initialProducts);
   const [settings, setSettings] = useState(initialSettings);
   const [toasts, setToasts] = useState<AdminToast[]>([]);
+  const toastTimers = useRef(new Map<string, number>());
+  const scheduleToastHide = useCallback((id: string) => {
+    window.clearTimeout(toastTimers.current.get(id));
+    const handle = window.setTimeout(() => {
+      toastTimers.current.delete(id);
+      setToasts((current) => current.filter((toast) => toast.id !== id));
+    }, 9000);
+    toastTimers.current.set(id, handle);
+  }, []);
+  useEffect(() => {
+    const timers = toastTimers.current;
+    // StrictMode dev remount: re-arm toasts that are still pending.
+    for (const id of [...timers.keys()]) scheduleToastHide(id);
+    return () => {
+      for (const handle of timers.values()) window.clearTimeout(handle);
+    };
+  }, [scheduleToastHide]);
 
   useEffect(() => {
     setProducts(initialProducts);
@@ -85,10 +102,8 @@ export function AdminConsole({
     persistAdminToast(tone, text);
     const id = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
     setToasts((current) => [...current, { id, tone, text }]);
-    window.setTimeout(() => {
-      setToasts((current) => current.filter((toast) => toast.id !== id));
-    }, 9000);
-  }, []);
+    scheduleToastHide(id);
+  }, [scheduleToastHide]);
 
   useEffect(() => {
     const persisted = takePersistedAdminToast();
@@ -97,10 +112,8 @@ export function AdminConsole({
     }
     const id = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
     setToasts((current) => [...current, { id, ...persisted }]);
-    window.setTimeout(() => {
-      setToasts((current) => current.filter((toast) => toast.id !== id));
-    }, 9000);
-  }, []);
+    scheduleToastHide(id);
+  }, [scheduleToastHide]);
 
   useEffect(() => {
     if (!storage.canWrite) {

@@ -182,11 +182,11 @@ export function landedUsdFromCosts(input: {
   if (!Number.isFinite(fx) || fx <= 0) return null;
   const cny = positiveAmount(input.costCny);
   const usd = positiveAmount(input.costUsd);
-  const currency = input.costCurrency.trim().toUpperCase();
+  // ¥ first, same as shared landedFromCost: the $ box is often
+  // the desk's cent-rounded copy of the ¥ (fx.ts formatMoney).
   let goodsUsd: number | null = null;
-  if (currency === "CNY" && cny) goodsUsd = cny / fx;
+  if (cny) goodsUsd = cny / fx;
   else if (usd) goodsUsd = usd;
-  else if (cny) goodsUsd = cny / fx;
   if (goodsUsd == null) return null;
   const landed = goodsUsd + deboxFor(input.kind, input.deboxOverrides);
   return landed > 0 ? landed : null;
@@ -246,14 +246,12 @@ export function sellPriceFlag(input: SellPriceInput): SellPriceFlag {
 
   const costCnyNum = Number(String(input.costCny).trim());
   const costUsdNum = Number(String(input.costUsd).trim());
-  const costKnown =
-    input.costCurrency.toUpperCase() === "CNY"
-      ? Number.isFinite(costCnyNum) && costCnyNum > 0
-      : Number.isFinite(costUsdNum) && costUsdNum > 0;
-  if (!costKnown) return "ok";
+  const cnyKnown = Number.isFinite(costCnyNum) && costCnyNum > 0;
+  const usdKnown = Number.isFinite(costUsdNum) && costUsdNum > 0;
+  if (!cnyKnown && !usdKnown) return "ok";
 
-  const costCnyValue =
-    input.costCurrency.toUpperCase() === "CNY" ? costCnyNum : costUsdNum * input.fxRate;
+  // ¥ first (same order as landedUsdFromCosts); $ only when there is no ¥.
+  const costCnyValue = cnyKnown ? costCnyNum : costUsdNum * input.fxRate;
   const breakdown = computeAutoPrice({
     costCny: costCnyValue,
     fxRate: input.fxRate,

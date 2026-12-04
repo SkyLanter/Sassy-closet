@@ -15,6 +15,7 @@ import { ProductPageTitle } from "@/components/product-page-title";
 import { ProductPrice } from "@/components/product-price";
 import type { AsiaSizeLetter } from "@/lib/asia-size";
 import { categoryAriaLabel, categoryCopy, categoryHref } from "@/lib/categories";
+import { retainLookChoices, type LookChoices } from "@/lib/look-choices";
 import { colorShopLabel } from "@/lib/colors";
 import { imagesForColor, uniqueImageSrcs } from "@/lib/product-media";
 import { ORDER_VIA_MESSENGER } from "@/lib/pdp-copy";
@@ -23,19 +24,44 @@ import type { ShopLook } from "@/lib/shop-look";
 
 export function ProductLook({ product }: { product: ShopLook }) {
   const type = categoryCopy(product.type);
-  const [colorId, setColorId] = useState<string | null>(null);
-  const [sizeLetter, setSizeLetter] = useState<AsiaSizeLetter | null>(null);
+  const [choices, setChoices] = useState<LookChoices<AsiaSizeLetter>>({
+    ma: product.ma,
+    colorId: null,
+    sizeLetter: null,
+  });
+  const liveChoices = retainLookChoices(product.ma, choices);
+  if (liveChoices !== choices) {
+    setChoices(liveChoices);
+  }
+  const colorId = liveChoices.colorId;
+  const sizeLetter = liveChoices.sizeLetter;
   const colorIndex = product.colors.findIndex((color) => color.id === colorId);
   const selectedColor = colorIndex >= 0 ? product.colors[colorIndex] : undefined;
   const colorLabel = selectedColor ? colorShopLabel(selectedColor, colorIndex) : null;
   const colorHasShots = colorId === null || uniqueImageSrcs(imagesForColor(product, colorId)).length > 0;
 
   function chooseColor(id: string) {
-    setColorId((current) => (current === id ? null : id));
+    setChoices((current) => {
+      const base = retainLookChoices(product.ma, current);
+      return { ...base, colorId: base.colorId === id ? null : id };
+    });
   }
 
   function chooseSize(letter: AsiaSizeLetter) {
-    setSizeLetter((current) => (current === letter ? null : letter));
+    setChoices((current) => {
+      const base = retainLookChoices(product.ma, current);
+      return { ...base, sizeLetter: base.sizeLetter === letter ? null : letter };
+    });
+  }
+
+  function setColorId(next: string | null) {
+    setChoices((current) => {
+      const base = retainLookChoices(product.ma, current);
+      if (base.colorId === next) {
+        return base;
+      }
+      return { ...base, colorId: next };
+    });
   }
 
   return (
@@ -43,7 +69,7 @@ export function ProductLook({ product }: { product: ShopLook }) {
     <article aria-labelledby="look-title" className="ky-pdp mx-auto grid max-w-7xl items-start gap-1 ky-gutter py-1 lg:grid-cols-2 lg:gap-14 lg:py-12">
       <div className="ky-pdp-media min-w-0 lg:sticky lg:top-[calc(env(safe-area-inset-top,0px)+8.75rem)] lg:self-start">
         <ContentWaveLooks>
-          <ProductGallery product={product} colorId={colorId} onColorId={setColorId} />
+          <ProductGallery key={product.ma} product={product} colorId={colorId} onColorId={setColorId} />
         </ContentWaveLooks>
       </div>
       <div className="ky-pdp-copy flex min-w-0 flex-col">
