@@ -491,7 +491,7 @@ test("shop tools save refuses to leave S06 anything other than available at $25"
 
   const source = readFileSync(path.join(process.cwd(), "lib/shop-catalog.ts"), "utf8");
   assert.equal(source.includes("HELD_INCOMPLETE"), false);
-  assert.equal(source.includes("isHeldIncompleteMa"), false);
+  assert.equal(source.includes("isHeldIncompleteMa"), true, "save gate uses the intake held loader");
   assert.equal(source.includes("presentLockedBossPrices"), false);
   for (const ma of ["S14", "A24", "A25", "S15", "A26", "K02", "K03", "K04", "K05", "V04", "Q02"]) {
     assert.equal(source.includes(`"${ma}"`), false, ma);
