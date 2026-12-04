@@ -11,9 +11,9 @@ BASE = {
     "ma": "A01",
     "kind": "A",
     "size": "S M L",
-    "link": "https://e.tb.cn/h.x",
-    "cost_cny": "67.23",
-    "cost_usd": "10",
+    "link": "",
+    "cost_cny": "",
+    "cost_usd": "",
     "cost_currency": "USD",
     "sell_usd": "25",
     "photo_paths": ["A01/001.jpg"],
@@ -221,7 +221,7 @@ def test_null_ma_skips_without_fake_none_row_and_markdown_note():
     assert [r["ma"] for r in rep["rows"]] == ["A01"]
     assert "NONE" not in [r["ma"] for r in rep["rows"]]
     md = ig.markdown(rep)
-    assert "skipped_rows" in md and "1" in md
+    assert "(1 skipped_rows without a valid mã)" in md
 
     clean = ig.build({"submissions": [make_row(ma="A01")]}, {}, set())
     assert clean["skipped_rows"] == 0
