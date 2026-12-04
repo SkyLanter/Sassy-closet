@@ -8,7 +8,7 @@ import export_daily_inputs as x
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = ROOT / "data" / "fixtures" / "daily-inputs-synthetic.json"
-ALLOWED_ITEM_KEYS = {"ma", "live", "sellUsd", "held"}
+ALLOWED_ITEM_KEYS = {"ma", "live", "hold", "sellUsd", "held"}
 
 
 def dirty_inputs(tmp_path):

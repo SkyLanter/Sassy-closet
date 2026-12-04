@@ -14,7 +14,7 @@ import { assignSlideColor, moveLinkedSlide } from "../lib/image-order";
 import { overlayCleanedExtraCovers, overlaySeedHubGalleries, overlaySeedPhotoColorTags } from "../lib/catalog-store";
 import { applyHubColorNames } from "../lib/hub-import";
 import { firstReelIndexForColor, productGalleryReel } from "../lib/gallery-reel";
-import { coverSrcForColor, hasOwnShopPhotos, imagesForColor, srcBelongsToMa } from "../lib/product-media";
+import { coverSrcForColor, imagesForColor, ownMaImages, srcBelongsToMa } from "../lib/product-media";
 import type { CatalogDocument, Product } from "../lib/types";
 
 function fail(message: string): never {
@@ -36,17 +36,17 @@ const a01 = seed.products.find((product) => product.ma === "A01");
 if (!a01) {
   fail("A01 missing");
 }
-if (a01.colors.map((color) => color.id).join(",") !== "kem,xanh") {
-  fail(`A01 colors must be kem,xanh got ${a01.colors.map((color) => color.id).join(",")}`);
+if (a01.colors.map((color) => color.id).join(",") !== "ca0100,ca0101") {
+  fail(`A01 colors must be ca0100,ca0101 got ${a01.colors.map((color) => color.id).join(",")}`);
 }
 if (a01.images.some((image) => image.src.includes(".svg"))) {
   fail("A01 must not use an SVG placeholder");
 }
-if (a01.images[0]?.src !== "/products/A01/cover.jpg" || a01.images[0]?.colorId !== "kem") {
-  fail("A01 cover is the real lavender cardigan, tagged kem");
+if (a01.images[0]?.src !== "/products/A01/cover.jpg" || a01.images[0]?.colorId !== "ca0101") {
+  fail("A01 cover is the real lavender cardigan, tagged ca0101");
 }
-if (a01.images[1]?.src !== "/products/A01/photo-2.jpg" || a01.images[1]?.colorId !== "xanh") {
-  fail("A01 photo-2 is the yellow puppy cardigan, tagged xanh");
+if (a01.images[1]?.src !== "/products/A01/photo-2.jpg" || a01.images[1]?.colorId !== "ca0100") {
+  fail("A01 photo-2 is the yellow puppy cardigan, tagged ca0100");
 }
 if (a01.images[0]?.order !== 1 || a01.images[1]?.order !== 2) {
   fail("A01 photos must stay order 1 then 2");
@@ -71,11 +71,11 @@ const remapped = applyRecordedHubColors({
   ],
   images: [{ src: "/products/A01/cover.jpg", colorId: "ckemivory01", order: 1 }],
 });
-if (remapped.colors.map((color) => color.id).join(",") !== "kem,xanh") {
-  fail("Leftover generated ids must remap onto recorded hub slugs");
+if (remapped.colors.length !== 0) {
+  fail("Leftover generated ids must clear — seller SKU is color truth");
 }
-if (remapped.images[0]?.colorId !== "kem") {
-  fail("A tagged leftover id must follow the remap onto kem");
+if (remapped.images[0]?.colorId !== null) {
+  fail("A leftover generated id must bind null");
 }
 
 const tagged = saveProductInCatalog(seed.products, "A01", {
@@ -95,8 +95,29 @@ if (!tagged.ok) {
   fail(tagged.error);
 }
 const savedA01 = tagged.products.find((product) => product.ma === "A01");
-if (!savedA01 || savedA01.images[0]?.colorId !== "kem" || savedA01.images[1]?.colorId !== null) {
-  fail("A01 must store kem or null — not an invented slug");
+if (!savedA01 || savedA01.images[0]?.colorId !== null || savedA01.images[1]?.colorId !== null) {
+  fail("A kem save stores null — kem is not a color on A01");
+}
+
+const sellerTagged = saveProductInCatalog(seed.products, "A01", {
+  titleEn: a01.titleEn,
+  titleVn: a01.titleVn,
+  descriptionEn: a01.descriptionEn,
+  descriptionVn: a01.descriptionVn,
+  status: a01.status,
+  priceUsd: a01.priceUsd,
+  colors: a01.colors,
+  images: [
+    { src: "/products/A01/cover.jpg", colorId: "ca0100", order: 1 },
+    { src: "/products/A01/cover.jpg", colorId: null, order: 2 },
+  ],
+});
+if (!sellerTagged.ok) {
+  fail(sellerTagged.error);
+}
+const savedCa0100 = sellerTagged.products.find((product) => product.ma === "A01");
+if (!savedCa0100 || savedCa0100.images[0]?.colorId !== "ca0100" || savedCa0100.images[1]?.colorId !== null) {
+  fail("A ca0100 save stores ca0100 or null");
 }
 
 const stolen = saveProductInCatalog(seed.products, "A01", {
@@ -117,8 +138,8 @@ if (stolen.products.find((product) => product.ma === "A01")?.images[0]?.colorId 
 }
 
 const k01 = seed.products.find((product) => product.ma === "K01");
-if (!k01 || k01.colors.length !== 0) {
-  fail("K01 must have no recorded colors");
+if (!k01 || k01.colors.map((color) => color.id).join(",") !== "ck0100") {
+  fail("K01 color is ck0100");
 }
 if (recordedHubSlugs("K01").length !== 0 || !hubColorLocked("K01")) {
   fail("K01 stays locked with empty recorded slugs");
@@ -164,13 +185,13 @@ function publicJpeg(ma: string, file: string): Buffer {
 }
 
 const extraPackGalleries: { ma: string; files: string[]; colorIds: string }[] = [
-  { ma: "P02", files: ["cover.jpg", "photo-2.jpg"], colorIds: "do," },
-  { ma: "P03", files: ["cover.jpg", "photo-2.jpg", "photo-3.jpg"], colorIds: ",," },
-  { ma: "P04", files: ["cover.jpg", "photo-2.jpg"], colorIds: "kem," },
-  { ma: "P05", files: ["cover.jpg", "photo-2.jpg", "photo-3.jpg"], colorIds: "hong,hong,xanh" },
-  { ma: "A02", files: ["cover.jpg", "photo-2.jpg"], colorIds: "cham-bi," },
-  { ma: "H01", files: ["cover.jpg", "photo-2.jpg", "photo-3.jpg"], colorIds: ",," },
-  { ma: "K01", files: ["cover.jpg"], colorIds: "" },
+  { ma: "P02", files: ["cover.jpg", "photo-2.jpg"], colorIds: "cp0201,cp0200" },
+  { ma: "P03", files: ["cover.jpg", "photo-2.jpg", "photo-3.jpg"], colorIds: "cp0304,cp0303,cp0300" },
+  { ma: "P04", files: ["cover.jpg", "photo-2.jpg"], colorIds: "cp0400,cp0400" },
+  { ma: "P05", files: ["cover.jpg", "photo-2.jpg", "photo-3.jpg"], colorIds: "cp0502,cp0500,cp0504" },
+  { ma: "A02", files: ["cover.jpg", "photo-2.jpg"], colorIds: "ca0200,ca0200" },
+  { ma: "H01", files: ["cover.jpg", "photo-2.jpg", "photo-3.jpg"], colorIds: "ch0102,ch0101,ch0100" },
+  { ma: "K01", files: ["cover.jpg"], colorIds: "ck0100" },
 ];
 
 for (const row of extraPackGalleries) {
@@ -208,30 +229,35 @@ for (const row of extraPackGalleries) {
 }
 
 const p05 = seed.products.find((product) => product.ma === "P05");
-if (!p05 || p05.status !== "hold" || p05.priceUsd !== null) {
-  fail("P05 stays Hold with no USD");
+if (!p05 || p05.status !== "available" || p05.priceUsd !== 25) {
+  fail("P05 stays available at 25");
 }
-if (p05.colors.map((color) => color.id).join(",") !== "hong,do,xanh") {
-  fail("P05 recorded slugs are hong,do,xanh");
+if (p05.colors.map((color) => color.id).join(",") !== "cp0500,cp0501,cp0502,cp0503,cp0504") {
+  fail("P05 colors are cp0500 through cp0504");
 }
-if (p05.images.map((image) => image.colorId).join(",") !== "hong,hong,xanh") {
-  fail("P05 binds My Melody + Piano to hồng, Kuromi to xanh — not a fake đỏ slide");
+if (p05.images.map((image) => image.colorId).join(",") !== "cp0502,cp0500,cp0504") {
+  fail("P05 binds cover cp0502, photo-2 cp0500, photo-3 cp0504");
 }
 if (p05.images.some((image) => image.colorId === "do")) {
   fail("Do not invent a đỏ bind on P05");
 }
 
 const p02 = seed.products.find((product) => product.ma === "P02");
-if (!p02 || p02.status !== "hold" || p02.priceUsd !== null) {
-  fail("P02 stays Hold with no USD");
+if (!p02 || p02.status !== "available" || p02.priceUsd !== 25) {
+  fail("P02 stays available at 25");
 }
 
 const a02 = seed.products.find((product) => product.ma === "A02");
-if (!a02 || a02.colors[0]?.id !== "cham-bi") {
-  fail("A02 keeps cham-bi — do not rename to trang");
+if (
+  !a02 ||
+  a02.colors[0]?.id !== "ca0200" ||
+  a02.colors[0]?.name !== "Off-white" ||
+  a02.colors[0]?.hex !== "#F4F0E8"
+) {
+  fail("A02 is ca0200 Off-white #F4F0E8");
 }
-if (a02.colors.some((color) => color.id === "kem" || color.hex === "#F4F0E8")) {
-  fail("A02 must not show A01 Kem hexes");
+if (!a02.titleVn.includes("chấm bi")) {
+  fail("A02 keeps chấm bi in the Vietnamese title");
 }
 if (!srcBelongsToMa("/products/A02/cover.jpg", "A02") || srcBelongsToMa("/products/A01/cover.jpg", "A02")) {
   fail("A02 folder filter must keep A02 files and drop A01");
@@ -239,10 +265,10 @@ if (!srcBelongsToMa("/products/A02/cover.jpg", "A02") || srcBelongsToMa("/produc
 if (!srcBelongsToMa("/products/A04/cover.jpg", "A03")) {
   fail("Rename extras may keep the previous folder so thumbs do not 404");
 }
-if (hasOwnShopPhotos({ ma: "A03", colors: [], images: [] })) {
+if (ownMaImages({ ma: "A03", colors: [], images: [] }).length !== 0) {
   fail("A03 with no images has no shop photos");
 }
-if (!hasOwnShopPhotos(a01)) {
+if (ownMaImages(a01).length === 0) {
   fail("A01 must keep its own listing photos");
 }
 const remappedA02 = applyHubColorNames([
@@ -341,13 +367,17 @@ if (coverSrcForColor(a02, "kem") !== undefined || imagesForColor(a02, "kem").len
   fail("A02 has no kem — honest empty, never A01 cover");
 }
 
-if (bindColorId(a01.colors, "xanh") !== "xanh" || bindColorId(a01.colors, "hong") !== null) {
-  fail("bindColorId only accepts a slug already on that mã");
+if (bindColorId(a01.colors, "ca0101") !== "ca0101" || bindColorId(a01.colors, "xanh") !== null) {
+  fail("bindColorId keeps ca0101 and drops xanh");
 }
 
 const kemView = imagesForColor(savedA01!, "kem");
-if (kemView.length !== 2) {
-  fail("Kem view is tagged ∪ untagged on this mã");
+if (kemView.length !== 0) {
+  fail("Kem view is 0 — kem is not on A01");
+}
+const ca0100View = imagesForColor(savedCa0100!, "ca0100");
+if (ca0100View.length !== 2) {
+  fail("ca0100 view is tagged ∪ untagged on this mã");
 }
 
 const extra: Product = {
@@ -383,11 +413,11 @@ if (unlinked[0]?.colorId !== null) {
 }
 
 const a01Reel = productGalleryReel(a01);
-if (a01Reel.length !== 2 || a01Reel[0]?.colorId !== "kem" || a01Reel[1]?.colorId !== "xanh") {
-  fail("A01 reel is two unique tagged photos (lavender kem, yellow xanh)");
+if (a01Reel.length !== 2 || a01Reel[0]?.colorId !== "ca0100" || a01Reel[1]?.colorId !== "ca0101") {
+  fail("A01 reel is two unique tagged photos (yellow ca0100, lavender ca0101)");
 }
-if (firstReelIndexForColor(a01Reel, "xanh") !== 1) {
-  fail("A01 Xanh must roll to photo-2, not a cloned cover");
+if (firstReelIndexForColor(a01Reel, "ca0101") !== 1) {
+  fail("A01 Purple must roll to its tagged slide, not a cloned cover");
 }
 if (new Set(a01Reel.map((slide) => slide.src)).size !== a01Reel.length) {
   fail("Reel must not clone the same JPEG");
@@ -396,15 +426,15 @@ if (new Set(a01Reel.map((slide) => slide.src)).size !== a01Reel.length) {
 const taggedReel = productGalleryReel({
   ...a01,
   images: [
-    { src: "/products/A01/kem.jpg", colorId: "kem", order: 1 },
+    { src: "/products/A01/yellow.jpg", colorId: "ca0100", order: 1 },
     { src: "/products/A01/cover.jpg", colorId: null, order: 2 },
-    { src: "/products/A01/xanh.jpg", colorId: "xanh", order: 3 },
+    { src: "/products/A01/purple.jpg", colorId: "ca0101", order: 3 },
   ],
 });
-if (taggedReel.map((slide) => slide.colorId).join(",") !== "kem,xanh,") {
-  fail("Tagged photos first (Kem, Xanh), then shared — unique srcs");
+if (taggedReel.map((slide) => slide.colorId).join(",") !== "ca0100,ca0101,") {
+  fail("Tagged photos first (Yellow, Purple), then shared — unique srcs");
 }
-if (firstReelIndexForColor(taggedReel, "xanh") !== 1) {
+if (firstReelIndexForColor(taggedReel, "ca0101") !== 1) {
   fail("Color pick must roll to that color’s first tagged slide");
 }
 

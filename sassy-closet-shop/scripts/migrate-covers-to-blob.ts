@@ -6,8 +6,10 @@
  *
  * --dry-run (default): list external covers without fetching or uploading.
  * --live: fetch each external cover, upload to Blob, rewrite the live catalog.
+ *   Refuses the run unless the catalog was read from Blob.
  * --ma <MÃ>: only migrate this mã (repeatable).
  *
+ * Held and never-list mãs are skipped, so their covers are never published.
  * Requires BLOB_READ_WRITE_TOKEN for --live. Reads the live catalog
  * (Blob/KV/local/seed via readStoredCatalogRecord) and writes back through
  * writeLiveCatalogDocument so the same integrity gates apply.
@@ -15,9 +17,9 @@
  * Draft PR only — never run --live without Boss's exact yes.
  */
 import { put } from "@vercel/blob";
+import { coverMigrationScope, liveSourceError } from "../lib/cover-migrate-scope";
 import {
   fetchImageBytes,
-  isExternalCoverUrl,
   migrateExternalCoversToBlob,
   type ImageBlobPort,
 } from "../lib/photo-migrate";
@@ -60,7 +62,6 @@ function createVercelImagePort(): ImageBlobPort {
 
 async function main(): Promise<void> {
   const { live, mas } = parseArgs();
-  const onlyMas = new Set(mas);
 
   const record = await readStoredCatalogRecord();
   if (!record) {
@@ -69,30 +70,33 @@ async function main(): Promise<void> {
   const document = parseCatalogDocument(record.document);
   console.log(`[migrate-covers] source=${record.source} products=${document.products.length}`);
 
-  const externals: { ma: string; src: string }[] = [];
-  for (const product of document.products) {
-    if (onlyMas.size > 0 && !onlyMas.has(product.ma)) {
-      continue;
-    }
-    for (const image of product.images) {
-      if (isExternalCoverUrl(image.src)) {
-        externals.push({ ma: product.ma, src: image.src });
-      }
-    }
+  const scope = coverMigrationScope(document, mas);
+  if (scope.skippedHeld.length > 0) {
+    console.log(`[migrate-covers] skipped held: ${scope.skippedHeld.join(" ")}`);
   }
 
-  if (externals.length === 0) {
+  if (scope.externals.length === 0) {
     console.log("[migrate-covers] No external covers found. Blob-first already holds.");
-    return;
-  }
-
-  console.log(`[migrate-covers] External covers found: ${externals.length}`);
-  for (const { ma, src } of externals) {
-    console.log(`  ${ma}: ${src.slice(0, 90)}`);
+  } else {
+    console.log(`[migrate-covers] External covers found: ${scope.externals.length}`);
+    for (const { ma, src } of scope.externals) {
+      console.log(`  ${ma}: ${src.slice(0, 90)}`);
+    }
   }
 
   if (!live) {
-    console.log("[migrate-covers] Dry run — pass --live to fetch, upload, and rewrite.");
+    if (scope.externals.length > 0) {
+      console.log("[migrate-covers] Dry run — pass --live to fetch, upload, and rewrite.");
+    }
+    return;
+  }
+
+  const sourceError = liveSourceError(record.source);
+  if (sourceError) {
+    fail(sourceError);
+  }
+
+  if (scope.externals.length === 0) {
     return;
   }
 
@@ -102,9 +106,7 @@ async function main(): Promise<void> {
 
   const scoped = {
     ...document,
-    products: onlyMas.size > 0
-      ? document.products.filter((p) => onlyMas.has(p.ma))
-      : document.products,
+    products: scope.products,
   };
   const { document: migrated, report } = await migrateExternalCoversToBlob(
     scoped,
