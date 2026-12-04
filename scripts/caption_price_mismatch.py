@@ -23,12 +23,10 @@ _GIA_LINE = re.compile(r"(?iu)^[ \t]*(?:giá|gia)\b[ \t]*:?[ \t]*(?P<rest>.*)$")
 # zero-padded code can collapse to the catalog key. The token must end
 # before another letter or digit, and a later label on the same line still counts.
 _MA_LABEL = re.compile(
-    r"(?iu)(?:^|\n|(?<=\s))[ \t]*(?:mã|ma|m)[ \t]+([A-Za-z]\s?\d{1,4})(?![0-9A-Za-z])"
+    r"(?iu)(?:(?:^|\n)[ \t]*(?:mã|ma|m)|(?<=\s)(?:mã|ma))[ \t]+([A-Za-z]\d{1,4})(?![0-9A-Za-z])"
 )
 # A line that is only the mã.
-_MA_BARE = re.compile(
-    r"(?iu)(?:^|\n)[ \t]*([A-Za-z]\d{1,4})(?![0-9A-Za-z])[ \t]*(?:$|\n)"
-)
+_MA_BARE = re.compile(r"(?imu)^[ \t]*([A-Za-z]\d{1,4})[ \t]*$")
 _MA_CODE = re.compile(r"[A-Z]\d{2}")
 _YEN = re.compile(r"¥[ \t]*\d+(?:\.\d+)?|(?<![A-Za-z\d.$])\d+(?:\.\d+)?[ \t]*¥")
 _DOLLAR = re.compile(
@@ -226,7 +224,7 @@ def _amount_from_excerpt(excerpt: str) -> tuple[str, Decimal, str]:
 
 def _shop_ma(raw: str) -> str | None:
     """Catalog key. A short or zero-padded code collapses. Anything else is not a caption mã."""
-    code = norm_ma(raw.replace(" ", ""))
+    code = norm_ma(raw)
     return code if _MA_CODE.fullmatch(code) else None
 
 
