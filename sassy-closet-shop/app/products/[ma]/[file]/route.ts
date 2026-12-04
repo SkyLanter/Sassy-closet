@@ -7,11 +7,27 @@ import { coverSrc } from "@/lib/product-media";
 import { readLiveCatalogDocumentForShop } from "@/lib/catalog-store";
 import { isSellableMa } from "@/lib/sell-contract";
 import { isOffLiveSell } from "@/lib/held-incomplete";
+import { declaredRasterImageType, fetchAllowedRemoteImage, remoteImageAllowed } from "@/lib/image-hosts";
+import { localPublicPath } from "@/lib/share-photo";
+import { shopVisibleProducts } from "@/lib/site-settings";
+import type { CatalogDocument } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-const FILE_RE = /^(cover(?:-[a-f0-9]{8,})?|photo-\d+)\.(jpe?g|png|webp)$/i;
+const REMOTE_PHOTO_TIMEOUT_MS = 10_000;
+const REMOTE_PHOTO_MAX_BYTES = 8 * 1024 * 1024;
+
+/** A remote catalog photo is served only as a declared raster image. A missing type is not an image. */
+function remotePhotoType(header: string | null): string | null {
+  return declaredRasterImageType(header);
+}
+
+// Catalog gallery names only: cover[-word…], photo-word[-word…], migrated-<hex>.
+// Segments are [a-z0-9] only, so no dot, slash, backslash, or percent can get through;
+// exactly one raster extension. Held/unsellable gates and #428 remote checks still apply.
+const FILE_RE =
+  /^(?:cover(?:-[a-z0-9]{1,64}){0,4}|photo(?:-[a-z0-9]{1,64}){1,4}|migrated-[a-f0-9]{8,64})\.(?:jpe?g|png|webp)$/i;
 
 function mimeFor(fileName: string): string {
   const ext = path.extname(fileName).toLowerCase();
@@ -73,15 +89,30 @@ async function bytesFromCatalogSrc(
   if (embedded) {
     const folder = normalizeMa(embedded[1] ?? ma);
     const file = embedded[2] ?? "";
-    return (await readPublicNamedFile(folder, file)) ?? (await readPublicCover(folder)) ?? (await readPublicCover(ma));
+    if (isOffLiveSell(folder)) {
+      return null;
+    }
+    const named = await readPublicNamedFile(folder, file);
+    if (named) {
+      return named;
+    }
+    // photo-2.jpg must not come back as cover.jpg when that frame is missing.
+    if (/^cover\./i.test(file)) {
+      return (await readPublicCover(folder)) ?? (await readPublicCover(ma));
+    }
+    return null;
   }
   if (isSelfCoverPath(src, ma)) {
     return readPublicCover(ma);
   }
   if (src.startsWith("/uploads/") || src.startsWith("/")) {
+    const dest = localPublicPath(src);
+    if (!dest) {
+      return null;
+    }
     try {
+      const body = await readFile(dest);
       const relative = src.split("?")[0] ?? src;
-      const body = await readFile(path.join(process.cwd(), "public", relative.replace(/^\//, "")));
       return { body, type: mimeFor(relative) };
     } catch {
       return readPublicCover(ma);
@@ -89,15 +120,26 @@ async function bytesFromCatalogSrc(
   }
   if (src.startsWith("http://") || src.startsWith("https://")) {
     try {
-      const response = await fetch(src, {
+      if (!remoteImageAllowed(src)) {
+        return readPublicCover(ma);
+      }
+      const response = await fetchAllowedRemoteImage(src, {
         cache: "no-store",
         headers: { "Cache-Control": "no-cache" },
+        signal: AbortSignal.timeout(REMOTE_PHOTO_TIMEOUT_MS),
       });
-      if (!response.ok) {
+      if (!response || !response.ok) {
+        return readPublicCover(ma);
+      }
+      const type = remotePhotoType(response.headers.get("content-type"));
+      const declared = Number(response.headers.get("content-length") ?? "");
+      if (!type || (Number.isFinite(declared) && declared > REMOTE_PHOTO_MAX_BYTES)) {
         return readPublicCover(ma);
       }
       const body = Buffer.from(await response.arrayBuffer());
-      const type = response.headers.get("content-type") || "image/jpeg";
+      if (body.byteLength > REMOTE_PHOTO_MAX_BYTES) {
+        return readPublicCover(ma);
+      }
       return { body, type };
     } catch {
       return readPublicCover(ma);
@@ -112,6 +154,7 @@ function imageResponse(payload: { body: Buffer; type: string }): NextResponse {
     headers: {
       ...NO_STORE_HEADERS,
       "Content-Type": payload.type,
+      "X-Content-Type-Options": "nosniff",
     },
   });
 }
@@ -126,15 +169,23 @@ export async function GET(
     return new NextResponse("Not found", { status: 404, headers: NO_STORE_HEADERS });
   }
 
+  let document: CatalogDocument;
+  try {
+    document = await readLiveCatalogDocumentForShop();
+  } catch {
+    return new NextResponse("Unavailable", {
+      status: 503,
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
+  const product = shopVisibleProducts(document.products).find((item) => normalizeMa(item.ma) === ma);
+  if (!product) {
+    return new NextResponse("Not found", { status: 404, headers: NO_STORE_HEADERS });
+  }
+
   const named = await readPublicNamedFile(ma, file);
   if (named) {
     return imageResponse(named);
-  }
-
-  const document = await readLiveCatalogDocumentForShop();
-  const product = document.products.find((item) => item.ma === ma);
-  if (!product) {
-    return new NextResponse("Not found", { status: 404, headers: NO_STORE_HEADERS });
   }
 
   const wanted = product.images.find((image) => {

@@ -149,6 +149,9 @@ export function IntakeApp({
     setTbState("loading");
     setTbReason("");
     setError(null);
+    // A new lookup must not keep the last link's item or seller colors.
+    setTbItem(null);
+    setSellerColors([]);
     try {
       const response = await fetch("/api/taobao-lookup", {
         method: "POST",
@@ -167,19 +170,9 @@ export function IntakeApp({
         setTbState("ok");
         setNeedsResearch(false);
         // Seller SKU colors are seller truth — keep them marked, never translated.
-        setSellerColors((current) => {
-          const merged = [...current];
-          for (const color of item.colors) {
-            if (!colors.includes(color) && !merged.includes(color)) merged.push(color);
-          }
-          return merged;
-        });
-        // Prefill cost from the seller's list ¥ (promo noted in the panel).
-        if (item.listCny) {
-          setCostCny(item.listCny);
-          const usd = convertCnyToUsd(item.listCny, fxRate);
-          if (usd !== null) setCostUsd(usd);
-        }
+        setSellerColors(
+          item.colors.filter((color, index, all) => !colors.includes(color) && all.indexOf(color) === index),
+        );
       } else {
         setTbState("blocked");
         setTbReason(data.reason || "Taobao chặn fetch tự động.");
@@ -341,23 +334,9 @@ export function IntakeApp({
       form.set("cost_usd", costUsd);
       form.set("cost_cny", costCny);
       form.set("cost_currency", costUsd ? "USD" : costCny ? "CNY" : "USD");
-      const priced = intakePriceView({
-        ma: (editingMa || (tab === "edit" ? loadedMa : "") || "").trim(),
-        kind,
-        costCny,
-        costUsd,
-        costCurrency: costUsd ? "USD" : costCny ? "CNY" : "USD",
-        sellUsd,
-        sellCny,
-        sellCurrency: sellUsd.trim() ? "USD" : sellCny.trim() ? "CNY" : "USD",
-        fxRate,
-      });
-      const fillCalculated = !sellUsd.trim() && !sellCny.trim() && priced.dollars != null;
-      const nextSellUsd = fillCalculated ? String(priced.dollars) : sellUsd;
-      const nextSellCny = fillCalculated ? (convertUsdToCny(nextSellUsd, fxRate) ?? "") : sellCny;
-      form.set("sell_usd", nextSellUsd);
-      form.set("sell_cny", nextSellCny);
-      form.set("sell_currency", nextSellUsd.trim() ? "USD" : nextSellCny.trim() ? "CNY" : "USD");
+      form.set("sell_usd", sellUsd);
+      form.set("sell_cny", sellCny);
+      form.set("sell_currency", sellUsd.trim() ? "USD" : sellCny.trim() ? "CNY" : "USD");
       form.set("color", colorLine);
       form.set("color_note", colorNote);
       form.set("pieces", JSON.stringify([]));
@@ -373,7 +352,11 @@ export function IntakeApp({
       const existing = editingMa || (tab === "edit" ? loadedMa : null);
       const url = existing ? `/api/submissions/${encodeURIComponent(existing)}` : "/api/submissions";
       const response = await fetch(url, { method: existing ? "PATCH" : "POST", body: form });
-      const data = (await response.json()) as { submission?: Submission; error?: string };
+      if (response.status === 413) {
+        setError("Ảnh nặng quá — lưu ít ảnh hơn, rồi thêm ảnh bằng Sửa nha 💕");
+        return false;
+      }
+      const data = (await response.json().catch(() => ({}))) as { submission?: Submission; error?: string };
       if (!response.ok || !data.submission) {
         setError(data.error || "Chưa nhận được mã. Thử lại nha 🥺");
         return false;
@@ -414,8 +397,9 @@ export function IntakeApp({
   async function confirmSave() {
     if (!confirm) return;
     const pending = confirm;
-    const ok = await save(pending.kind === "rename" ? pending.next : null, pending.ma);
-    if (ok) setConfirm(null);
+    await save(pending.kind === "rename" ? pending.next : null, pending.ma);
+    // Close on failure too: the dialog backdrop (z-[70]) covers intake-error.
+    setConfirm(null);
   }
 
   function toggleSize(value: string) { setSizes((current) => current.includes(value) ? current.filter((s) => s !== value) : [...current, value]); } function onKind(next: KindCode) {
@@ -443,8 +427,12 @@ export function IntakeApp({
     try {
       const response = await fetch(`/api/ma/${encodeURIComponent(code)}`);
       const data = (await response.json()) as MaLookup & { error?: string };
-      if (!response.ok || !data.staged) {
+      if (response.status === 404 || (response.ok && !data.staged)) {
         setFindMiss(true);
+        return;
+      }
+      if (!response.ok) {
+        setError(data.error ?? INTAKE_READ_VI);
         return;
       }
       setFindCard({
@@ -1301,6 +1289,7 @@ function FindPanel({
           onChange={(event) => {
             const file = event.target.files?.[0];
             if (file) void onPhoto(file);
+            event.target.value = "";
           }}
         />
       </label>

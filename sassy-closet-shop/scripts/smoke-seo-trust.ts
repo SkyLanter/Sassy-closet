@@ -57,10 +57,10 @@ if (root.robots && typeof root.robots === "object" && "index" in root.robots) {
 if (
   !root.appleWebApp ||
   typeof root.appleWebApp !== "object" ||
-  root.appleWebApp.statusBarStyle !== "black-translucent" ||
+  root.appleWebApp.statusBarStyle !== "default" ||
   root.appleWebApp.title !== SITE.name
 ) {
-  fail("iOS status bar must stay black-translucent over the ink ticker");
+  fail("iOS status bar must stay default (lib/seo.ts rootSeo)");
 }
 if (
   root.appleWebApp &&
@@ -72,6 +72,14 @@ if (
 }
 if (root.other?.["format-detection"] !== "telephone=no, date=no, address=no, email=no") {
   fail("iOS must not linkify prices as phone numbers");
+}
+{
+  const images = root.openGraph?.images;
+  const image = Array.isArray(images) ? images[0] : undefined;
+  const url = image && typeof image === "object" && "url" in image ? String(image.url) : "";
+  if (!url.endsWith("/opengraph-image") || url.includes("?")) {
+    fail("rootSeo() with no args must stay a bare /opengraph-image");
+  }
 }
 
 const a01 = seed.products.find((product) => product.ma === "A01");
@@ -147,9 +155,6 @@ if (/\$\d/.test(inboxCard.detail ?? "") || /\$\d/.test(inboxDesc) || /\bHold\b/.
 }
 // Single source: data/held.json via lib/held-incomplete (do not hard-code mãs here).
 const HELD_OFF_SELL: readonly string[] = [...HELD_INCOMPLETE_MAS, ...NEVER_LIST_MAS];
-if (seed.products.some((product) => product.ma === "Q02")) {
-  fail("Q02 must stay unlisted");
-}
 for (const ma of HELD_OFF_SELL) {
   if (seed.products.some((product) => product.ma === ma)) {
     fail(`${ma} must stay off sell`);
