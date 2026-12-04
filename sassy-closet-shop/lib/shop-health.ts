@@ -63,3 +63,15 @@ export function publicShopHealth(input: {
 export function shopHealthError(corrupt: boolean): ShopHealthErrorBody {
   return { ok: false, error: "Catalog read failed", corrupt };
 }
+
+/**
+ * With Blob configured, the shop is healthy only while it serves catalog.v1.json
+ * from Blob. Seed, KV, local, or the legacy catalog.json (reading=blob but
+ * readable=false) are fallbacks and must not report ok. No Blob → unchanged.
+ */
+export function catalogSourceOk(
+  reading: CatalogBackend,
+  blob: { configured: boolean; readable: boolean },
+): boolean {
+  return !blob.configured || (reading === "blob" && blob.readable);
+}

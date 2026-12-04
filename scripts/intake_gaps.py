@@ -77,9 +77,14 @@ def kind_sizes(intake_catalog: dict | None) -> dict[str, tuple[str, ...]]:
 
 
 def kg_gap(code: str, kind: str, row: dict, weights: dict[str, tuple[Decimal, str]]) -> dict | None:
-    if _num(row.get("kg") or row.get("weight_kg")) is not None:
+    kg = _num(row.get("kg"))
+    if kg is None:
+        kg = _num(row.get("weight_kg"))
+    if kg is not None and kg > 0:
         return None
     w = weights.get(code)
+    if w is not None and w[0] <= 0:
+        w = None
     if w is not None and w[1] == "real":
         return None
     if kind in NEEDS_BOSS_KG:
@@ -92,7 +97,8 @@ def kg_gap(code: str, kind: str, row: dict, weights: dict[str, tuple[Decimal, st
 
 
 def row_gaps(row: dict, live: dict[str, dict], weights, sizes_by_kind) -> tuple[list[dict], list[dict]]:
-    code = norm_ma(str(row.get("ma", "")))
+    raw_ma = row.get("ma")
+    code = norm_ma(raw_ma) if isinstance(raw_ma, str) else ""
     kind = str(row.get("kind", "") or "").strip().upper()
     gaps: list[dict] = []
     sus: list[dict] = []
@@ -177,14 +183,31 @@ def intake_rows(intake: object) -> tuple[list[dict], dict | None]:
     return [r for r in raw if isinstance(r, dict)], catalog
 
 
+def load_intake(payload: object) -> dict | list:
+    """Validate intake payload shape for CLI entrypoints."""
+    if isinstance(payload, list):
+        return payload
+    if isinstance(payload, dict) and (
+        isinstance(payload.get("submissions"), list) or isinstance(payload.get("items"), list)
+    ):
+        return payload
+    raise ValueError("intake must be a list or an object with submissions/items")
+
+
 def build(intake: dict | list, live: dict[str, dict], held: set[str], weights=None) -> dict:
     weights = weights or {}
     subs, catalog = intake_rows(intake)
     sizes = kind_sizes(catalog)
     rows = []
+    skipped_rows = 0
     for r in subs:
-        code = norm_ma(str(r.get("ma", "")))
+        raw_ma = r.get("ma")
+        if not isinstance(raw_ma, str) or not raw_ma.strip():
+            skipped_rows += 1
+            continue
+        code = norm_ma(raw_ma)
         if not code:
+            skipped_rows += 1
             continue
         gaps, sus = row_gaps(r, live, weights, sizes)
         group = "held" if code in held else ("live" if code in live else "not live")
@@ -201,12 +224,15 @@ def build(intake: dict | list, live: dict[str, dict], held: set[str], weights=No
             if x["ma"] not in by_type[g["type"]]:
                 by_type[g["type"]].append(x["ma"])
     return {"report_only": True, "writes": "none (named outputs only)",
-            "intake_mas": len(rows), "counts": counts, "by_type": by_type, "rows": rows}
+            "intake_mas": len(rows), "skipped_rows": skipped_rows,
+            "counts": counts, "by_type": by_type, "rows": rows}
 
 
 def markdown(rep: dict) -> str:
+    skipped = rep.get("skipped_rows", 0)
+    note = f" ({skipped} skipped_rows without a valid mã)" if skipped > 0 else ""
     out = ["# Intake gaps (report only — nothing fixed)", "",
-           f"{rep['intake_mas']} intake mãs. Bad Nhung values are shown as stored; Boss decides.", "",
+           f"{rep['intake_mas']} intake mãs{note}. Bad Nhung values are shown as stored; Boss decides.", "",
            "| type | count | mãs |", "|---|---|---|"]
     for t, mas in rep["by_type"].items():
         out.append(f"| {t} | {len(mas)} | {' '.join(mas) or '—'} |")
@@ -227,17 +253,28 @@ def load_live(path: Path | None) -> dict[str, dict]:
     if path is None:
         return {}
     d = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(d, dict):
+        raise ValueError("live catalog must be a JSON object with products or prices")
     out: dict[str, dict] = {}
     if isinstance(d.get("products"), list):
         for p in d["products"]:
-            if str(p.get("status", "available")).lower() in {"hidden", "draft", "deleted"}:
+            if not isinstance(p, dict):
+                raise ValueError("live catalog product row must be a JSON object")
+            if str(p.get("status") or "available").strip().lower() != "available":
                 continue
-            code = norm_ma(str(p.get("ma", "")))
+            raw_ma = p.get("ma")
+            if not isinstance(raw_ma, str) or not raw_ma.strip():
+                continue
+            code = norm_ma(raw_ma)
             if code:
                 out[code] = {"price": _num(p.get("priceUsd")), "images": p.get("images") or []}
     elif isinstance(d.get("prices"), dict):
         for k, v in d["prices"].items():
-            out[norm_ma(k)] = {"price": _num(v), "images": None}
+            code = norm_ma(k)
+            if code:
+                out[code] = {"price": _num(v), "images": None}
+    else:
+        raise ValueError("live catalog must have a products list or prices object")
     return out
 
 
@@ -246,9 +283,14 @@ def load_weights(paths: list[Path]) -> dict[str, tuple[Decimal, str]]:
     for p in paths:
         with p.open(encoding="utf-8-sig", newline="") as f:
             for r in csv.DictReader(f):
-                code = norm_ma(str(r.get("ma", "")))
-                kg = _num(r.get("weight_kg") or r.get("kg"))
-                if code and kg is not None and code not in out:
+                raw_ma = r.get("ma")
+                if not isinstance(raw_ma, str) or not raw_ma.strip():
+                    continue
+                code = norm_ma(raw_ma)
+                kg = _num(r.get("weight_kg"))
+                if kg is None:
+                    kg = _num(r.get("kg"))
+                if code and kg is not None and kg > 0 and code not in out:
                     out[code] = (kg, str(r.get("kg_type") or "csv").strip() or "csv")
     return out
 
@@ -263,7 +305,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out-json", type=Path)
     a = ap.parse_args(argv)
     pol = load_held_policy(a.held)
-    rep = build(json.loads(a.intake.read_text(encoding="utf-8")), load_live(a.live_catalog),
+    intake = load_intake(json.loads(a.intake.read_text(encoding="utf-8")))
+    rep = build(intake, load_live(a.live_catalog),
                 set(pol.held) | set(pol.never_list), load_weights(a.weights))
     md = markdown(rep)
     if a.out_md:
