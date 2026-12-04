@@ -11,6 +11,7 @@ Usage:
            --json   machine-readable output
 
 Exit: 0 clean, 1 hits, 2 usage error.
+A file over 5 MiB is a hit (rule "oversize") and is not read.
 
 Allowlist file (JSON list): {"path": "<glob>", "rules": ["cny", ...] (optional, default all),
 "reason": "<why this is synthetic/safe>"}. Every entry MUST have a reason.
@@ -108,6 +109,7 @@ def _redact(s: str) -> str:
 
 COST_COL = re.compile(r"[¥￥]|cny|rmb|landed|cost", re.I)
 NUM_CELL = re.compile(r"^\s*[¥￥$]?\s?" + NUM + r"\s*$")
+SEP_CELL = re.compile(r":?-{3,}:?")
 
 
 def _cells(line: str) -> list[str] | None:
@@ -115,6 +117,10 @@ def _cells(line: str) -> list[str] | None:
     if not (t.startswith("|") and t.endswith("|")):
         return None
     return [c.strip() for c in t[1:-1].split("|")]
+
+
+def _is_sep_row(c) -> bool:
+    return c is not None and all(SEP_CELL.fullmatch(x or "---") for x in c)
 
 
 def table_cost_cols(lines: list[str]):
@@ -125,22 +131,32 @@ def table_cost_cols(lines: list[str]):
         if c is None:
             cols = []
             continue
-        if all(re.fullmatch(r":?-{3,}:?", x or "---") for x in c):
+        if _is_sep_row(c):
             continue
-        if not cols and i + 1 < len(lines) and (_cells(lines[i + 1]) or [""])[0].startswith("---"):
+        nxt = _cells(lines[i + 1]) if i + 1 < len(lines) else None
+        if not cols and _is_sep_row(nxt) and any(nxt):
             cols = [k for k, x in enumerate(c) if COST_COL.search(x)]
             continue
         if cols:
             yield i, cols, c
 
 
+def _cost_table_hits(rel: str, lines: list[str], line_numbers, allow: list[dict]) -> list[Hit]:
+    if "cost_table" not in ACTIVE:
+        return []
+    hits = []
+    for i, cols, c in table_cost_cols(lines):
+        if any(k < len(c) and NUM_CELL.match(c[k]) for k in cols) and not allowed(rel, "cost_table", allow):
+            ln = i + 1 if line_numbers is None else line_numbers[i]
+            hits.append(Hit(rel, ln, "cost_table", _redact(lines[i])))
+    return hits
+
+
 def scan_text(rel: str, text: str, allow: list[dict], line_numbers=None) -> list[Hit]:
     hits = []
     lines = text.splitlines()
-    if line_numbers is None and "cost_table" in ACTIVE:
-        for i, cols, c in table_cost_cols(lines):
-            if any(k < len(c) and NUM_CELL.match(c[k]) for k in cols) and not allowed(rel, "cost_table", allow):
-                hits.append(Hit(rel, i + 1, "cost_table", _redact(lines[i])))
+    if line_numbers is None:
+        hits += _cost_table_hits(rel, lines, None, allow)
     for i, line in enumerate(lines, 1):
         ln = line_numbers[i - 1] if line_numbers else i
         for rule, rx in ACTIVE.items():
@@ -162,6 +178,19 @@ def archive_hit(rel: str) -> list[Hit]:
     return [Hit(rel, 0, "archive_path", "out/archive must never enter repo or bundle")] if ARCHIVE_PATH.search(rel) else []
 
 
+def _diff_git_b_path(line: str) -> str | None:
+    """b-path from `diff --git a/… b/…`. A binary file or a pure rename has no +++ line."""
+    prefix = "diff --git "
+    if not line.startswith(prefix):
+        return None
+    rest = line[len(prefix):]
+    mark = " b/"
+    i = rest.rfind(mark)
+    if i < 0 or not rest[:i].startswith("a/"):
+        return None
+    return rest[i + len(mark):]
+
+
 def scan_file_text(rel: str, txt: str, allow: list[dict]) -> list[Hit]:
     """Patches are scanned as diffs: only added lines, allowlisted by the path *inside* the patch."""
     if archive_hit(rel):
@@ -178,53 +207,116 @@ def _decode(b: bytes) -> str | None:
     return b.decode("utf-8", errors="replace")
 
 
+def _oversize_hits(rel: str, allow: list[dict]) -> list[Hit]:
+    if allowed(rel, "oversize", allow):
+        return []
+    return [Hit(rel, 0, "oversize", "file over 5 MiB was not scanned")]
+
+
+def _single_file_rel(root: str) -> str:
+    """Path as scanned. A relative path that escapes cwd is stored absolute, with '/'."""
+    rel = os.path.relpath(root).replace(os.sep, "/")
+    if rel == ".." or rel.startswith("../"):
+        return os.path.abspath(root).replace(os.sep, "/")
+    return rel
+
+
 def scan_path(root: str, allow: list[dict]) -> list[Hit]:
     hits: list[Hit] = []
     if os.path.isfile(root) and tarfile.is_tarfile(root):  # by content, so foo.tgz.bak-* is scanned too
         with tarfile.open(root) as tf:
             for m in tf.getmembers():
-                if not m.isfile() or m.size > MAX_BYTES:
+                if not m.isfile():
                     continue
                 if any(part in SKIP_DIRS for part in m.name.split("/")):
                     continue
+                if m.size > MAX_BYTES:
+                    hits += _oversize_hits(m.name, allow)
+                    continue
                 f = tf.extractfile(m)
                 txt = _decode(f.read()) if f else None
-                if txt is not None:
-                    hits += scan_file_text(m.name, txt, allow)
+                if txt is None:
+                    hits += archive_hit(m.name)
+                    continue
+                hits += scan_file_text(m.name, txt, allow)
         return hits
     if os.path.isfile(root):
+        rel = _single_file_rel(root)
+        if os.path.getsize(root) > MAX_BYTES:
+            return _oversize_hits(rel, allow)
         with open(root, "rb") as f:
-            txt = _decode(f.read(MAX_BYTES))
-        return scan_file_text(os.path.basename(root), txt, allow) if txt is not None else []
+            txt = _decode(f.read())
+        return archive_hit(rel) if txt is None else scan_file_text(rel, txt, allow)
     for d, dirs, files in os.walk(root):
         dirs[:] = sorted(x for x in dirs if x not in SKIP_DIRS)
         for fn in sorted(files):
             p = os.path.join(d, fn)
-            if os.path.islink(p) or os.path.getsize(p) > MAX_BYTES:
+            if os.path.islink(p):
+                continue
+            rel = os.path.relpath(p, root)
+            if os.path.getsize(p) > MAX_BYTES:
+                hits += _oversize_hits(rel, allow)
                 continue
             with open(p, "rb") as f:
                 txt = _decode(f.read())
-            if txt is not None:
-                hits += scan_file_text(os.path.relpath(p, root), txt, allow)
+            if txt is None:
+                hits += archive_hit(rel)
+                continue
+            hits += scan_file_text(rel, txt, allow)
     return hits
 
 
 def scan_git_diff(rng: str, repo: str, allow: list[dict]) -> list[Hit]:
-    out = subprocess.run(["git", "-C", repo, "diff", "--no-color", "--unified=0", rng],
-                         capture_output=True, check=True).stdout.decode("utf-8", "replace")
+    # Default quotepath quotes non-ASCII paths, and _diff_git_b_path then drops every added line.
+    out = subprocess.run(
+        ["git", "-c", "core.quotepath=false", "-C", repo, "diff", "--no-color", "--unified=0", rng],
+        capture_output=True, check=True).stdout.decode("utf-8", "replace")
     return scan_diff_text(out, allow)
 
 
 def scan_diff_text(diff: str, allow: list[dict], outer: str | None = None) -> list[Hit]:
     hits: list[Hit] = []
     cur, ln = None, 0
+    # `+++ ` is a file header before the first `@@` of a file (a bare `+++ ` patch with no
+    # `--- ` counts), or, in non-git output, right after `--- `. Inside a git hunk an added
+    # line "++ x" also reads "+++ x" and is content.
+    git_style, in_header, prev = False, True, ""
+    seen_archive: set[str] = set()  # header, `rename to` and +++ can name the same path
+    # cost_table needs the header, separator, and body together. Keep one file's added
+    # lines until a real header, hunk, context, deleted line, or "\ No newline".
+    run_lines: list[str] = []
+    run_lns: list[int] = []
+
+    def arc(p: str) -> list[Hit]:
+        if p in seen_archive:
+            return []
+        seen_archive.add(p)
+        return archive_hit(p)
+
+    def flush() -> None:
+        if run_lines and cur:
+            hits.extend(_cost_table_hits(cur, run_lines, run_lns, allow))
+        run_lines.clear()
+        run_lns.clear()
+
     for line in diff.splitlines():
-        if line.startswith("+++ "):
+        if line.startswith("diff --git "):
+            git_style, in_header = True, True
+        header_plus = line.startswith("+++ ") and (in_header or (prev.startswith("--- ") and not git_style))
+        if not line.startswith("+") or header_plus:
+            flush()
+        b = _diff_git_b_path(line)
+        if b is not None:
+            hits += arc(b)
+        elif line.startswith("rename to "):
+            hits += arc(line[len("rename to "):])
+        elif header_plus:
             cur = line[4:]
             cur = cur[2:] if cur.startswith("b/") else (None if cur == "/dev/null" else cur)
             if cur:
-                hits += archive_hit(cur)
+                hits += arc(cur)
         elif line.startswith("@@"):
+            in_header = False
             m = re.search(r"\+(\d+)", line)
             ln = int(m.group(1)) if m else 0
         elif line.startswith("+") and cur:
@@ -232,7 +324,11 @@ def scan_diff_text(diff: str, allow: list[dict], outer: str | None = None) -> li
                 pass
             else:
                 hits += scan_text(cur, line[1:], allow, [ln])
+                run_lines.append(line[1:])
+                run_lns.append(ln)
             ln += 1
+        prev = line
+    flush()
     return hits
 
 

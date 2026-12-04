@@ -107,11 +107,15 @@ def test_passing_fixture_flags_yen_without_failing_guards() -> None:
     assert "SKIP (login-walled)" in text
 
 
-def test_blob_skip_is_not_a_guard_failure() -> None:
+def test_blob_skip_fails_the_source_guard() -> None:
     payload = _passing_payload()
     payload["blob"] = {"state": "skip", "detail": "unreachable"}
     report = evaluate(snapshot_from_json(payload))
-    assert report.guards_pass
+    assert report.guards_pass is False
+    assert any(
+        guard.name == "blob-source" and guard.ok is False and guard.detail == "unreachable"
+        for guard in report.guards
+    )
     assert report.sources["blob"].state == "skip"
 
 

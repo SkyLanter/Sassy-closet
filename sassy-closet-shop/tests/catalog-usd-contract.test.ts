@@ -96,7 +96,10 @@ test("the shop save gate refuses exactly the dollars the intake desk refuses", (
   });
   assert.deepEqual(leaked.map((v) => v.case), []);
   // and it still accepts every readable dollar, so the fix is not a blanket block
-  const blocked = VECTOR.filter((v) => v.deskLists && !productFromFields("A01", fields(v.priceUsd)));
+  // main separately refuses an Available $0, so skip non-positive dollars here
+  const blocked = VECTOR.filter(
+    (v) => v.deskLists && v.priceUsd > 0 && !productFromFields("A01", fields(v.priceUsd)),
+  );
   assert.deepEqual(blocked.map((v) => v.case), []);
 });
 
@@ -116,9 +119,10 @@ test("no live catalog write can persist an unreadable dollar", () => {
     );
   for (const v of VECTOR) {
     const write = () => assertLiveCatalogIntegrity(catalog(v.priceUsd));
-    if (v.deskLists) {
+    // main separately refuses an Available $0, so skip non-positive dollars here
+    if (v.deskLists && v.priceUsd > 0) {
       assert.doesNotThrow(write, v.case);
-    } else {
+    } else if (!v.deskLists) {
       assert.throws(write, /A01/, v.case);
     }
   }
