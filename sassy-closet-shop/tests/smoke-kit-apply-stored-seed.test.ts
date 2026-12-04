@@ -38,8 +38,8 @@ function runSmoke(cwd: string): { status: number | null; stdout: string; stderr:
 }
 
 // The smoke reads the seed and sibling sources relative to process.cwd(), and
-// lib/held-incomplete.ts reaches the repo-root held.json, so a mutated run needs
-// a throwaway tree. The real seed is never written.
+// lib/held-incomplete.ts plus lib/retired-ma.ts reach the repo-root JSON, so a
+// mutated run needs a throwaway tree. The real seed is never written.
 function mutatedCopy(mutate: (products: SeedRow[]) => void): string {
   const repo = path.resolve(root, "..");
   const work = mkdtempSync(path.join(tmpdir(), "kit-smoke-"));
@@ -52,6 +52,7 @@ function mutatedCopy(mutate: (products: SeedRow[]) => void): string {
   }
   cpSync(path.join(root, "package.json"), path.join(app, "package.json"));
   cpSync(path.join(repo, "data", "held.json"), path.join(work, "data", "held.json"));
+  cpSync(path.join(repo, "data", "retired-ma.json"), path.join(work, "data", "retired-ma.json"));
   symlinkSync(path.join(root, "node_modules"), path.join(app, "node_modules"), "dir");
 
   const seedPath = path.join(app, "data", "products.json");

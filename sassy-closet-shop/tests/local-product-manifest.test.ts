@@ -60,6 +60,16 @@ test("product photos use the build-time file list", () => {
         ],
       },
       {
+        ma: "V06",
+        images: [
+          {
+            src: "https://efsi0jejsfy7j058.public.blob.vercel-storage.com/sassy-closet-shop/products/A16/cover.jpg",
+            colorId: null,
+            order: 1,
+          },
+        ],
+      },
+      {
         ma: "V02",
         images: [{ src: V02_BLOB, colorId: null, order: 1 }],
       },
@@ -71,6 +81,7 @@ test("product photos use the build-time file list", () => {
   } as CatalogDocument);
 
   assert.equal(doc.products.find((product) => product.ma === "V01")?.images[0]?.src, "/products/V01/cover.jpg");
+  assert.equal(doc.products.find((product) => product.ma === "V06")?.images[0]?.src, "/products/A16/cover.jpg");
   assert.equal(doc.products.find((product) => product.ma === "V02")?.images[0]?.src, V02_BLOB);
   assert.equal(doc.products.find((product) => product.ma === "B03")?.images[0]?.src, "/products/B03/cover.jpg");
 });

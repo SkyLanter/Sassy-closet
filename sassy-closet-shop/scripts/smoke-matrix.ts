@@ -156,19 +156,47 @@ if (!layout.includes("Cormorant_Garamond") || !layout.includes("Be_Vietnam_Pro")
   fail("Kelly Ying fonts drifted");
 }
 
-const added = addProductToCatalog(seed.products, "A", holdFields());
-if (!added.ok || added.ma !== "A16") {
-  fail(`Boss override: Add A16 must Save, got ${added.ok ? added.ma : added.error}`);
+function liveHighWater(): Product[] {
+  const a29: Product = {
+    ...seed.products[0]!,
+    ma: "A29",
+    type: "A",
+    titleEn: "Top",
+    titleVn: "Áo",
+    status: "hold",
+    priceUsd: null,
+    colors: [],
+    images: [],
+    sourceLink: null,
+  };
+  const v06: Product = {
+    ...seed.products[0]!,
+    ma: "V06",
+    type: "V",
+    titleEn: "Magazine ruffle petal skirt",
+    titleVn: "Chân váy tầng tạp chí Nhật",
+    status: "available",
+    priceUsd: 31,
+    colors: [],
+    images: [{ src: "/products/A16/cover.jpg", colorId: null, order: 1 }],
+    sourceLink: null,
+  };
+  return [...seed.products, a29, v06];
 }
-if (!shopVisibleProducts(added.products).some((product) => product.ma === "A16")) {
-  fail("A16 must be shop-visible after Add (Message-to-buy)");
+
+const added = addProductToCatalog(liveHighWater(), "A", holdFields());
+if (!added.ok || added.ma !== "A30") {
+  fail(`Boss override: Add A30 must Save, got ${added.ok ? added.ma : added.error}`);
 }
-const saved = saveProductInCatalog(added.products, "A16", {
+if (!shopVisibleProducts(added.products).some((product) => product.ma === "A30")) {
+  fail("A30 must be shop-visible after Add (Message-to-buy)");
+}
+const saved = saveProductInCatalog(added.products, "A30", {
   ...holdFields(),
-  titleEn: "Top — A16 matrix",
+  titleEn: "Top — A30 matrix",
 });
 if (!saved.ok) {
-  fail(`Save A16 after Add must work, got ${saved.error}`);
+  fail(`Save A30 after Add must work, got ${saved.error}`);
 }
 
 const leftover: Product[] = [
@@ -186,12 +214,19 @@ const leftover: Product[] = [
     sourceLink: null,
   },
 ];
-const renamed = renameProductInCatalog(leftover, "A99", "A16", {
+const retiredTarget = renameProductInCatalog(leftover, "A99", "A16", {
+  ...holdFields(),
+  images: leftover[leftover.length - 1]!.images,
+});
+if (retiredTarget.ok) {
+  fail("Rename extra A99 → A16 must be refused");
+}
+const renamed = renameProductInCatalog(leftover, "A99", "A30", {
   ...holdFields(),
   images: leftover[leftover.length - 1]!.images,
 });
 if (!renamed.ok) {
-  fail(`Boss override: rename extra A99 → A16 must work, got ${renamed.error}`);
+  fail(`Boss override: rename extra A99 → A30 must work, got ${renamed.error}`);
 }
 const hubOff = renameProductInCatalog(seed.products, "A01", "A03", {
   titleEn: "Top",
@@ -227,8 +262,12 @@ const merged = applyCatalogHandoff(
 if (merged.products.find((product) => product.ma === "A01")?.titleEn !== "Puppy cardigan") {
   fail("O11 empty JSON titles must keep shop copy");
 }
-if (!merged.products.some((product) => product.ma === "A16")) {
-  fail("Import must keep live extra A16 (Boss override vs kit hard-fail extras)");
+if (!merged.products.some((product) => product.ma === "V06")) {
+  fail("Import must keep live extra V06 (Boss override vs kit hard-fail extras)");
+}
+const keptSkirt = merged.products.find((product) => product.ma === "V06");
+if (keptSkirt?.type !== "V" || keptSkirt.priceUsd !== 31) {
+  fail("Live extra V06 must stay a skirt at $31");
 }
 
 // Pinned to what main's handoff merge returns. P01 `hoa` and P04 `kem` are the
@@ -275,9 +314,9 @@ for (const ma of KNOWN_SEED_MAS) {
   }
 }
 
-const a16 = merged.products.find((product) => product.ma === "A16");
-if (a16?.sourceLink !== null) {
-  fail("A16 must not get an invented staff link");
+const v06 = merged.products.find((product) => product.ma === "V06");
+if (v06?.sourceLink !== null) {
+  fail("V06 must not get an invented staff link");
 }
 
 console.log("matrix #32 apply ok (Boss override: Add A03 + rename extras; enrich 10)");

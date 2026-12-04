@@ -185,7 +185,19 @@ export function overlayCustomerStockVoice(document: CatalogDocument): CatalogDoc
   };
 }
 
-const CLEANED_LOCAL_COVERS = ["A16", "D04", "S09", "V01"] as const;
+/**
+ * Cleaned JPEG on disk, keyed by the mã the row uses.
+ * V06 is the skirt mã. The file stays public/products/A16/cover.jpg.
+ * A16 stays in the map until the Blob row is renamed, so the live PDP
+ * still serves that same cleaned cover.
+ */
+const CLEANED_LOCAL_COVERS: Readonly<Record<string, string>> = {
+  A16: "A16/cover.jpg",
+  V06: "A16/cover.jpg",
+  D04: "D04/cover.jpg",
+  S09: "S09/cover.jpg",
+  V01: "V01/cover.jpg",
+};
 
 /**
  * Files under public/products, written at build time.
@@ -202,17 +214,18 @@ export function overlayCleanedExtraCovers(document: CatalogDocument): CatalogDoc
   return {
     ...document,
     products: document.products.map((product) => {
-      if (!(CLEANED_LOCAL_COVERS as readonly string[]).includes(product.ma)) {
+      const rel = CLEANED_LOCAL_COVERS[product.ma];
+      if (!rel || !LOCAL_PRODUCT_FILES.has(rel)) {
         return product;
       }
-      const local = `/products/${product.ma}/cover.jpg`;
-      if (!LOCAL_PRODUCT_FILES.has(`${product.ma}/cover.jpg`)) {
-        return product;
-      }
+      const local = `/products/${rel}`;
+      const folder = rel.split("/")[0] ?? "";
       let changed = false;
       const images = product.images.map((image) => {
         const pathOnly = (image.src.split("?")[0] ?? image.src).trim();
         const isThisCover =
+          pathOnly.endsWith(`/${folder}/cover.jpg`) ||
+          pathOnly.endsWith(`/${folder}/cover.jpeg`) ||
           pathOnly.endsWith(`/${product.ma}/cover.jpg`) ||
           pathOnly.endsWith(`/${product.ma}/cover.jpeg`);
         if (!isThisCover || pathOnly === local) {

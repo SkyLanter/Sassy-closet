@@ -1,5 +1,6 @@
 import { NEVER_LIST_MAS } from "./held-incomplete";
 import { KIND_CODES, isKindCode, type KindCode } from "./kinds";
+import { RETIRED_MA } from "./retired-ma";
 
 export type ParsedMa = {
   kind: KindCode;
@@ -38,6 +39,24 @@ export function normalizeMa(raw: string): string {
   return parsed ? formatMa(parsed.kind, parsed.n) : padded;
 }
 
+/** New mã for a retired code, or null when the code is still mintable. */
+export function retiredMaTarget(ma: string): string | null {
+  const target = RETIRED_MA[normalizeMa(ma)];
+  if (typeof target !== "string" || target.trim() === "") {
+    return null;
+  }
+  return normalizeMa(target);
+}
+
+export function isRetiredMa(ma: string): boolean {
+  return retiredMaTarget(ma) !== null;
+}
+
+/** Retired sources only. Targets stay mintable until a row uses them. */
+export function retiredMaSources(): readonly string[] {
+  return Object.keys(RETIRED_MA).map((ma) => normalizeMa(ma));
+}
+
 /** Next free number. Skips never-list mãs and numbers already in `existing`. */
 export function nextMa(
   kind: KindCode,
@@ -49,7 +68,7 @@ export function nextMa(
   for (const n of taken) {
     if (n > max) max = n;
   }
-  const skipped = numbersForKind(kind, [...NEVER_LIST_MAS, ...blocked]);
+  const skipped = numbersForKind(kind, [...NEVER_LIST_MAS, ...retiredMaSources(), ...blocked]);
   let n = max + 1;
   while (taken.has(n) || skipped.has(n)) n += 1;
   if (n > MAX_MA_NUMBER) {

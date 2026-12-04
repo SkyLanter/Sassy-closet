@@ -1,4 +1,5 @@
 import { NEVER_LIST_MAS } from "./held-incomplete";
+import { RETIRED_MA } from "./retired-ma";
 
 /** Allowed leading letters for Sassy Closet mãs. Do not invent letters. */
 export const MA_LETTERS = [
@@ -73,6 +74,24 @@ export function compareMa(left: string, right: string): number {
   return a.localeCompare(b, "en", { numeric: true });
 }
 
+/** New mã for a retired code, or null when the code is still mintable. */
+export function retiredMaTarget(ma: string): string | null {
+  const target = RETIRED_MA[canonicalMaSpelling(ma)];
+  if (typeof target !== "string" || target.trim() === "") {
+    return null;
+  }
+  return canonicalMaSpelling(target);
+}
+
+export function isRetiredMa(ma: string): boolean {
+  return retiredMaTarget(ma) !== null;
+}
+
+/** Retired sources only. Targets stay mintable until a row uses them. */
+export function retiredMaSources(): readonly string[] {
+  return Object.keys(RETIRED_MA).map((ma) => canonicalMaSpelling(ma));
+}
+
 /** Next unused mã for a letter (A02 present → A03). Skips never-list numbers and numbers already used. */
 export function nextMaForLetter(
   letter: MaLetter,
@@ -84,7 +103,7 @@ export function nextMaForLetter(
   for (const n of taken) {
     if (n > max) max = n;
   }
-  const skipped = numbersForLetter(letter, [...NEVER_LIST_MAS, ...blocked]);
+  const skipped = numbersForLetter(letter, [...NEVER_LIST_MAS, ...retiredMaSources(), ...blocked]);
   let n = max + 1;
   while (taken.has(n) || skipped.has(n)) n += 1;
   return `${letter}${String(n).padStart(2, "0")}`;

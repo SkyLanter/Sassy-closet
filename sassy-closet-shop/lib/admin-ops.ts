@@ -18,6 +18,7 @@ import { assertUniqueNormalizedMas, looksLikeOfficialMa } from "@/lib/catalog-in
 import { assertHoldPricePairing, isSellableMa, nonAllowlistSaveError } from "@/lib/sell-contract";
 import { isKnownSeedMa } from "@/lib/catalog-contract";
 import { isOffLiveSell } from "@/lib/held-incomplete";
+import { isRetiredMa } from "@/lib/ma-url";
 import { warehouseVoiceError } from "@/lib/warehouse-voice";
 import type {
   AsiaSizeLetter,
@@ -172,6 +173,9 @@ export function addProductToCatalog(
     letter,
     catalog.map((product) => product.ma),
   );
+  if (isRetiredMa(ma)) {
+    return { ok: false, error: `Cannot mint ${ma}. That mã is retired.` };
+  }
   if (isOffLiveSell(ma)) {
     return { ok: false, error: `Cannot mint ${ma}.` };
   }
@@ -243,6 +247,9 @@ export function renameProductInCatalog(
   }
   if (!isCanonicalMaSpelling(to)) {
     return { ok: false, error: `Use ${canonicalMaSpelling(to)}, not ${to}.` };
+  }
+  if (isRetiredMa(to)) {
+    return { ok: false, error: `Cannot change mã to ${to}. That mã is retired.` };
   }
   if (isOffLiveSell(to)) {
     return { ok: false, error: `Cannot change mã to ${to}.` };
