@@ -26,7 +26,7 @@ export default async function HomePage({
         dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd(settings.facebookPageUrl)) }}
       />
       <h1 className="sr-only">{SITE.tagline === SITE.name ? SITE.name : `${SITE.name}. ${SITE.tagline}`}</h1>
-      {committedQuery ? null : <HeroEditorial />}
+      {committedQuery ? null : <HeroEditorial products={products} />}
       <ContentWaveHost className="shop-content-layer bg-paper">
         <FeaturedBoard products={products} types={types} committedQuery={committedQuery} />
       </ContentWaveHost>
