@@ -254,10 +254,6 @@ def _price(value: object, *, required: bool) -> tuple[Decimal, str] | None:
                 raise ValueError("price must be a number")
             return None
         text = _grouped_dollars(raw)
-        if text == "":
-            if required:
-                raise ValueError("price must be a number")
-            return None
         if _AMOUNT.fullmatch(text) is None:
             raise ValueError("price must be a number")
         amount = Decimal(text)
