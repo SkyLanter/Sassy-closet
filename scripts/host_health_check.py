@@ -84,7 +84,7 @@ def held_alias(ma: str) -> str:
     i = 0
     while i < len(s) and s[i].isascii() and s[i].isalpha():
         i += 1
-    if i == 0 or i == len(s) or not all(c in "0123456789" for c in s[i:]):
+    if i == 0 or i == len(s) or not (s[i:].isascii() and s[i:].isdigit()):
         return s.lower()
     letters = s[:i].lower()
     digits = s[i:].lstrip("0") or "0"
