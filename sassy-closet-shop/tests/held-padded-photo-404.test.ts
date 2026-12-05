@@ -19,7 +19,7 @@ test("held photo URLs 404 for other mãs, extra zeros, and photo files when the 
   }
   assert.notEqual(heldCodes[0]![0], heldCodes[1]![0]);
 
-  const live = "Q02";
+  const live = "A01";
   assert.equal(isOffLiveSell(live), false);
   const files = ["cover.jpg", "photo-1.jpg"] as const;
   const spellings = heldCodes.flatMap((held) => {
