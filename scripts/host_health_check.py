@@ -6,6 +6,7 @@ For each of the two vercel.app sell hosts it reports:
   tls      TLS handshake on :443 with cert verification -> ok / error text
   status   HTTP status of GET /
   held     every held mã PDP (scripts/held_mas.py) returns 404; --held-ma X checks only X
+           Alternate spellings (lowercase / zero-padded) must also 404 after redirects.
   The held mã's share card and cover photo must also 404.
   s06      the S06 PDP (/m/S06) returns 200 and its own JSON-LD offer (sku S06) is 25.00
 
@@ -77,6 +78,19 @@ def default_held_mas() -> list[str]:
     return codes
 
 
+def held_alias(ma: str) -> str:
+    """S19 -> s019: lowercase letters, digits zero-padded to 3. Same mã after norm_ma."""
+    s = ma.strip()
+    i = 0
+    while i < len(s) and s[i].isascii() and s[i].isalpha():
+        i += 1
+    if i == 0 or i == len(s) or not (s[i:].isascii() and s[i:].isdigit()):
+        return s.lower()
+    letters = s[:i].lower()
+    digits = s[i:].lstrip("0") or "0"
+    return letters + digits.zfill(3)
+
+
 def check_host(host: str, held: list[str] | tuple[str, ...] = (HELD_MA,)) -> dict:
     r = {"host": host, "kind": "vercel", "problems": []}
     r["dns_ok"], r["dns"] = check_dns(host)
@@ -94,6 +108,7 @@ def check_host(host: str, held: list[str] | tuple[str, ...] = (HELD_MA,)) -> dic
     if st != 200:
         r["problems"].append(f"GET / -> {r['status']}")
     bad = []
+    bad_alias = []
     bad_extra: dict[str, list[str]] = {"held_share": [], "held_cover": []}
     for ma in held:
         st, _, err = fetch(base + PDP.format(ma=ma))
@@ -101,6 +116,12 @@ def check_host(host: str, held: list[str] | tuple[str, ...] = (HELD_MA,)) -> dic
             got = st if st is not None else err
             bad.append(f"{ma} {got}")
             r["problems"].append(f"held {ma} PDP -> {got} (want 404)")
+        alias = held_alias(ma)
+        st, _, err = fetch(base + PDP.format(ma=alias))
+        if st != 404:
+            got = st if st is not None else err
+            bad_alias.append(f"{ma}->{alias} {got}")
+            r["problems"].append(f"held {ma} alias /m/{alias} -> {got} (want 404)")
         for key, path, label in (("held_share", f"/share/m/{ma}", "share card"),
                                  ("held_cover", f"/products/{ma}/cover.jpg", "cover photo")):
             st, _, err = fetch(base + path)
@@ -109,6 +130,7 @@ def check_host(host: str, held: list[str] | tuple[str, ...] = (HELD_MA,)) -> dic
                 bad_extra[key].append(f"{ma} {got}")
                 r["problems"].append(f"held {ma} {label} {path} -> {got} (want 404)")
     r["held_pdp"] = {"mas": list(held), "status": 404 if not bad else "; ".join(bad)}
+    r["held_alias_pdp"] = {"mas": list(held), "status": 404 if not bad_alias else "; ".join(bad_alias)}
     # One entry per check for every held mã (not only the last one in the loop).
     for key, b in bad_extra.items():
         r[key] = {"mas": list(held), "status": 404 if not b else "; ".join(b)}
