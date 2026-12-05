@@ -104,6 +104,19 @@ def test_ma_labels_use_the_catalog_row_for_that_code() -> None:
     ]
 
 
+def test_size_letters_before_ma_do_not_hide_the_price() -> None:
+    catalog = {"A07": CatalogPrice("A07", Decimal("26"), "26")}
+    caption = Caption("size-letters", "Có size S M L2 màu\nMã A07\nGiá: $30")
+    result = compare_prices([caption], catalog)
+    assert [
+        (item.caption_id, item.ma, item.excerpt, item.caption_usd, item.catalog_usd)
+        for item in result.findings
+    ] == [
+        ("size-letters", "A07", "$30", "30", "26"),
+    ]
+    assert caption.text == "Có size S M L2 màu\nMã A07\nGiá: $30"
+
+
 def test_size_line_is_not_a_price() -> None:
     _fixture, result = _loaded()
     assert all(item.caption_id != "size-not-price" for item in result.findings)
@@ -134,6 +147,40 @@ def test_one_line_can_flag_only_the_amount_that_differs() -> None:
         ("$30", "30", "26"),
     ]
     assert caption.text == "Mã A07\nGiá: $26 or $30"
+
+
+def test_padded_s06_caption_is_compared_to_the_catalog_lock() -> None:
+    catalog = {"S06": CatalogPrice("S06", Decimal("25"), "25")}
+    wrong = Caption("padded", "Mã S006\nGiá: $30")
+    short = Caption("short", "Mã S6\nGiá: $25")
+    hidden = Caption("later", "Mã A100 Mã S06\nGiá: $30")
+    noise = Caption("digits", "Mã S00006\nGiá: $99")
+    stuck = Caption("letter", "Mã S06B\nGiá: $30")
+    result = compare_prices([wrong, short, hidden, noise, stuck], catalog)
+    assert [(item.caption_id, item.ma, item.caption_usd) for item in result.findings] == [
+        ("padded", "S06", "30"),
+        ("later", "S06", "30"),
+    ]
+    assert catalog["S06"].amount == Decimal("25")
+    assert wrong.text == "Mã S006\nGiá: $30"
+
+
+def test_single_digit_and_bare_line_ma_are_flagged() -> None:
+    catalog = {"S06": CatalogPrice("S06", Decimal("25"), "25")}
+    captions = [
+        Caption("short-wrong", "Mã S6\nGiá: $30"),
+        Caption("padded-bare", "S006\nGiá: $30"),
+        Caption("after-skipped", "A100\nS06\nGiá: $30"),
+        Caption("size-letters", "Size S M L2 màu\nMã S06\nGiá: $30"),
+    ]
+    result = compare_prices(captions, catalog)
+    assert [(item.caption_id, item.ma, item.caption_usd) for item in result.findings] == [
+        ("short-wrong", "S06", "30"),
+        ("padded-bare", "S06", "30"),
+        ("after-skipped", "S06", "30"),
+        ("size-letters", "S06", "30"),
+    ]
+    assert catalog["S06"].amount == Decimal("25")
 
 
 def test_s06_wrong_caption_is_flagged_without_changing_catalog_25() -> None:
