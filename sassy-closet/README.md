@@ -74,6 +74,8 @@ Local only:
 
 Code treats the store as **durable** when `BLOB_READ_WRITE_TOKEN` or `BLOB_STORE_ID` is set. Check `GET /api/submissions` → `storage.durable` or `/admin` “Kho”.
 
+Blob writes use the SDK minimum `cacheControlMaxAge` of **60s** (0 is illegal). Store JSON and overwriteable photos are read with `useCache: false`. `/api/photos/…` sends `Cache-Control: private, no-store`.
+
 ### Verify after Blob is connected
 
 1. Món mới → real photos + fields → **Lưu & lấy mã**. Note the mã.

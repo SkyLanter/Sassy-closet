@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { INTAKE_PHOTO_CACHE_CONTROL } from "@/lib/store-backend";
 import { readPhoto } from "@/lib/store";
 import { storeUnavailableResponse } from "@/lib/store-unavailable";
 
@@ -20,6 +21,10 @@ export async function GET(
     return NextResponse.json({ error: "Không thấy ảnh." }, { status: 404 });
   }
   return new NextResponse(new Uint8Array(photo.bytes), {
-    headers: { "content-type": photo.type, "X-Content-Type-Options": "nosniff" },
+    headers: {
+      "content-type": photo.type,
+      "cache-control": INTAKE_PHOTO_CACHE_CONTROL,
+      "X-Content-Type-Options": "nosniff",
+    },
   });
 }
