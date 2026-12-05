@@ -188,3 +188,29 @@ Hard recheck on `50da51b` (`scripts/hard_recheck.sh --base origin/main`) after `
 The commit that records this table is docs-only.
 
 PR: https://github.com/SkyLanter/Sassy-closet/pull/230 (draft).
+
+## 2026-11-02 — Caption gap watch reads the shop price key
+
+`caption_gap_watch.py` only kept a price key that was already a clean mã, and only a value that was already a number. A lowercase key, a short key, a padded key, and a products list all dropped out. The check then still forced S06 to $25, so every other wrong Giá stayed quiet. Keys now go through the same mã key as the shop. A products list, a prices map, and an approved Giá map all count. A boolean, a blank, or junk text stays out. S06 stays $25. No price is rewritten.
+
+Code: `scripts/caption_gap_watch.py`. Tests: `scripts/tests/test_caption_gap_watch.py`.
+
+Hard recheck on `4ec60c5` (`scripts/hard_recheck.sh --base origin/main`) after `npm ci`: **PASS**. No step was SKIP.
+
+| step | status | detail |
+| --- | --- | --- |
+| git | PASS | conflict markers 0 |
+| pytest | PASS | 2115 passed, 7 skipped |
+| privacy | PASS | CLEAN |
+| intake npm test | PASS | 277 tests, 274 pass, 0 fail, 3 skipped |
+| intake tsc | PASS | ok |
+| shop npm test | PASS | 218 tests, 215 pass, 0 fail, 3 skipped |
+| shop tsc | PASS | ok |
+| diff-stat | PASS | 2 files, +83 / −9 |
+| working-tree | PASS | clean |
+| held-json | PASS | unchanged |
+| total | PASS | 196s, logs `out/recheck/20261102-211117-128651` |
+
+The commit that records this table is docs-only.
+
+PR: https://github.com/SkyLanter/Sassy-closet/pull/237 (draft).
