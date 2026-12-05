@@ -8,8 +8,10 @@ import localProductFiles from "@/data/local-product-files.json";
 import seedCatalog from "@/data/products.json";
 import {
   getCatalogBlobPath,
+  isMissingBlobError,
   readCatalogFromBlobPort,
   readJsonFromBlobPort,
+  vercelBlobGetDisposition,
   writeCatalogToBlobPort,
   type BlobCatalogPort,
 } from "@/lib/blob-catalog";
@@ -327,10 +329,18 @@ function localCatalogPath(): string {
   return path.join(process.cwd(), LOCAL_CATALOG_REL);
 }
 
-export function createVercelBlobPort(): BlobCatalogPort {
+type VercelBlobClient = {
+  get: typeof get;
+  list: typeof list;
+  put: typeof put;
+};
+
+export function createVercelBlobPort(
+  client: VercelBlobClient = { get, list, put },
+): BlobCatalogPort {
   return {
     async put(pathname, body) {
-      const blob = await put(pathname, body, {
+      const blob = await client.put(pathname, body, {
         access: "public",
         addRandomSuffix: false,
         allowOverwrite: true,
@@ -344,7 +354,7 @@ export function createVercelBlobPort(): BlobCatalogPort {
       let cursor: string | undefined;
       let pages = 0;
       do {
-        const page = await list({ prefix, limit: 100, cursor });
+        const page = await client.list({ prefix, limit: 100, cursor });
         for (const blob of page.blobs) {
           blobs.push({ pathname: blob.pathname, url: blob.url });
         }
@@ -364,12 +374,33 @@ export function createVercelBlobPort(): BlobCatalogPort {
       return response.json();
     },
     async getJson(pathname) {
-      const result = await get(pathname, { access: "public", useCache: false });
-      if (!result || result.statusCode !== 200 || !result.stream) {
-        return null;
+      let result: Awaited<ReturnType<typeof get>>;
+      try {
+        result = await client.get(pathname, { access: "public", useCache: false });
+      } catch (error) {
+        if (isMissingBlobError(error)) {
+          return null;
+        }
+        throw error;
       }
-      const text = await new Response(result.stream).text();
-      return JSON.parse(text) as unknown;
+      const disposition = vercelBlobGetDisposition(result);
+      switch (disposition) {
+        case "missing":
+          return null;
+        case "ok": {
+          if (!result || result.statusCode !== 200 || !result.stream) {
+            throw new Error("Blob catalog read failed");
+          }
+          const text = await new Response(result.stream).text();
+          return JSON.parse(text) as unknown;
+        }
+        case "down":
+          throw new Error("Blob catalog read failed");
+        default: {
+          const _exhaustive: never = disposition;
+          throw new Error(_exhaustive);
+        }
+      }
     },
   };
 }
@@ -521,6 +552,19 @@ export async function readStoredCatalogRecord(
   return null;
 }
 
+export function afterBlobReadError(kind: "corrupt" | "down"): "rethrow" | "generic-fail" {
+  switch (kind) {
+    case "corrupt":
+      return "rethrow";
+    case "down":
+      return "generic-fail";
+    default: {
+      const _exhaustive: never = kind;
+      return _exhaustive;
+    }
+  }
+}
+
 async function readLiveCatalogRecordFresh(): Promise<CatalogReadRecord> {
   try {
     const fromBlob = await readBlobCatalog();
@@ -528,10 +572,18 @@ async function readLiveCatalogRecordFresh(): Promise<CatalogReadRecord> {
       return { document: fromBlob, source: "blob" };
     }
   } catch (error) {
-    if (isCatalogCorruptError(error)) {
-      throw error;
+    const decision = afterBlobReadError(isCatalogCorruptError(error) ? "corrupt" : "down");
+    switch (decision) {
+      case "rethrow":
+        throw error;
+      case "generic-fail":
+        console.error("Live Blob catalog read failed; not serving seed.");
+        throw new Error("Catalog read failed");
+      default: {
+        const _exhaustive: never = decision;
+        throw new Error(_exhaustive);
+      }
     }
-    console.error("Live Blob catalog read failed; trying KV/local/seed.", error);
   }
 
   try {

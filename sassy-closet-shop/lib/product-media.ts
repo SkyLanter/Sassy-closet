@@ -1,4 +1,5 @@
 import { isKnownSeedMa } from "@/lib/catalog-contract";
+import { isOffLiveSell } from "@/lib/held-incomplete";
 import { canonicalMaSpelling } from "@/lib/ma";
 import type { Product, ProductColor, ProductImageAsset } from "@/lib/types";
 
@@ -10,9 +11,11 @@ export type MaMedia = {
 };
 
 /**
- * Hub ten never render another hub mã’s `/products/{MA}/` file.
+ * Own folder stays (including a held mã's own photos, any case or padding).
+ * Another mã never renders a held folder or a hub-ten folder.
+ * Blob /uploads/, https URLs without /products/{folder}/, and extra folders
+ * (rename A04 → A03) stay.
  * `A2`, `A002`, and `a02` are the same folder as `A02`.
- * Blob `/uploads/`, https URLs, and extra-mã folders (rename A04 → A03) stay.
  */
 export function srcBelongsToMa(src: string, ma: string): boolean {
   const trimmed = src.trim();
@@ -21,13 +24,16 @@ export function srcBelongsToMa(src: string, ma: string): boolean {
   }
   const pathOnly = trimmed.split("?")[0] ?? trimmed;
   const match = pathOnly.match(/\/products\/([^/]+)\//i);
-  if (!match) {
+  if (!match?.[1]) {
     return true;
   }
   const folder = match[1] ?? "";
   const folderKey = canonicalMaSpelling(folder);
   if (folderKey === canonicalMaSpelling(ma)) {
     return true;
+  }
+  if (isOffLiveSell(folder)) {
+    return false;
   }
   return !isKnownSeedMa(folderKey);
 }
