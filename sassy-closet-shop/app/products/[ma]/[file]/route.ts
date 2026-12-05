@@ -1,12 +1,13 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { NextResponse } from "next/server";
+import { catalogImageSrcBlocked } from "@/lib/catalog-image-src";
+import { readLiveCatalogDocumentForShop } from "@/lib/catalog-store";
+import { isOffLiveSell } from "@/lib/held-incomplete";
 import { NO_STORE_HEADERS } from "@/lib/http-no-store";
 import { isValidMa, normalizeMa } from "@/lib/ma";
 import { coverSrc } from "@/lib/product-media";
-import { readLiveCatalogDocumentForShop } from "@/lib/catalog-store";
 import { isSellableMa } from "@/lib/sell-contract";
-import { isOffLiveSell } from "@/lib/held-incomplete";
 import { declaredRasterImageType, fetchAllowedRemoteImage, remoteImageAllowed } from "@/lib/image-hosts";
 import { localPublicPath } from "@/lib/share-photo";
 import { shopVisibleProducts } from "@/lib/site-settings";
@@ -80,10 +81,15 @@ function isSelfCoverPath(src: string, ma: string): boolean {
   return Boolean(base && /^\/products\/[^/]+\/cover\./i.test(base) && base.includes(`/${ma}/`));
 }
 
+
 async function bytesFromCatalogSrc(
   src: string,
   ma: string,
 ): Promise<{ body: Buffer; type: string } | null> {
+  // A live mã's cover URL must not fetch or read a held folder, including Blob URLs.
+  if (catalogImageSrcBlocked(src)) {
+    return null;
+  }
   const [base] = src.split("?");
   const embedded = base?.match(/^\/products\/([^/]+)\/([^/]+)$/);
   if (embedded) {
@@ -123,11 +129,21 @@ async function bytesFromCatalogSrc(
       if (!remoteImageAllowed(src)) {
         return readPublicCover(ma);
       }
-      const response = await fetchAllowedRemoteImage(src, {
-        cache: "no-store",
-        headers: { "Cache-Control": "no-cache" },
-        signal: AbortSignal.timeout(REMOTE_PHOTO_TIMEOUT_MS),
-      });
+      const response = await fetchAllowedRemoteImage(
+        src,
+        {
+          cache: "no-store",
+          headers: { "Cache-Control": "no-cache" },
+          signal: AbortSignal.timeout(REMOTE_PHOTO_TIMEOUT_MS),
+        },
+        (input, init) => {
+          const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+          if (catalogImageSrcBlocked(url)) {
+            return Promise.resolve(new Response(null, { status: 404 }));
+          }
+          return fetch(input, init);
+        },
+      );
       if (!response || !response.ok) {
         return readPublicCover(ma);
       }
@@ -189,15 +205,22 @@ export async function GET(
   }
 
   const wanted = product.images.find((image) => {
+    if (catalogImageSrcBlocked(image.src)) {
+      return false;
+    }
     const [base] = image.src.split("?");
     return Boolean(base?.endsWith(`/${file}`));
   });
-  const target = wanted?.src ?? (file.toLowerCase().startsWith("cover") ? coverSrc(product) : undefined);
+  const cover = file.toLowerCase().startsWith("cover") ? coverSrc(product) : undefined;
+  const target = wanted?.src ?? (cover && !catalogImageSrcBlocked(cover) ? cover : undefined);
   let payload = target ? await bytesFromCatalogSrc(target, ma) : null;
   if (!payload && file.toLowerCase().startsWith("cover")) {
     payload = await readPublicCover(ma);
     if (!payload) {
       for (const image of product.images) {
+        if (catalogImageSrcBlocked(image.src)) {
+          continue;
+        }
         payload = await bytesFromCatalogSrc(image.src, ma);
         if (payload) {
           break;
