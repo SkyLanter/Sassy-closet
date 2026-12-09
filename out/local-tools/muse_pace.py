@@ -76,6 +76,8 @@ def main(argv=None):
     ap.add_argument("--reset-time", default="00:00", help="UTC HH:MM (assumed; default 00:00)")
     ap.add_argument("--backlog", default=str(DEFAULT_BACKLOG))
     a = ap.parse_args(argv)
+    if a.week_days <= 0:
+        ap.error("--week-days must be > 0")
 
     now = parse_now(a.now)
     exp, start, end = expected_pct(now, a.reset_date, a.week_days, a.reset_time)
@@ -94,7 +96,7 @@ def main(argv=None):
         print("note: now is at or past the reset; expected clamped to 100%")
     try:
         items = parse_backlog(Path(a.backlog).read_text(encoding="utf-8"))
-    except OSError as e:
+    except (OSError, UnicodeDecodeError) as e:
         print(f"next item: backlog unreadable ({e})")
         return 0
     n = next_item(items)
