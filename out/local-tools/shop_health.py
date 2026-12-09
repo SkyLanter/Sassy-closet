@@ -126,8 +126,10 @@ def build_report(root, s06_expected=25):
             problems.append("held mã in live catalog: " + " ".join(str(k) for k in leaked))
         else:
             lines.append("held in live catalog: none (OK)")
-    if last:
+    if isinstance(last, dict):
         lines.append(f"last auto-list check: {last.get('at', '?')} {last.get('result', '?')} - {last.get('detail', '')}")
+    elif last is not None:
+        problems.append(f"last_check.json is {type(last).__name__}, not an object")
     lines.append("")
     if problems:
         lines.append("PROBLEMS:")
