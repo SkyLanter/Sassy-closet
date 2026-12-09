@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { POST } from "../app/api/ask/route";
-import { createAsk, getAsk, replyAsk } from "../lib/ask-store";
+import { applyLocalFallback, createAsk, getAsk, replyAsk } from "../lib/ask-store";
 
 const realFetch = globalThis.fetch;
 
@@ -86,9 +86,32 @@ test("no webhook configured still answers locally", async () => {
 test("an already-ready ask is never overwritten by a later fallback", async () => {
   const record = createAsk("còn A03 không");
   replyAsk(record.id, "Boss reply");
-  const { applyLocalFallback } = await import("../lib/ask-store");
   const after = await applyLocalFallback(record);
   assert.equal(after.answer, "Boss reply");
   assert.equal(after.source, "relay");
   assert.equal(after.offline, false);
+});
+
+test("a reply that lands while the local answer is being built wins", async () => {
+  // applyLocalFallback() reads the store, then awaits the local desk; the relay reply
+  // arrives in that window. Without the after-await guard the local text wins.
+  const record = createAsk("còn A03 không");
+  const pending = applyLocalFallback(record);
+  replyAsk(record.id, "Boss reply");
+  const after = await pending;
+  assert.equal(after.status, "ready");
+  assert.equal(after.answer, "Boss reply");
+  assert.equal(after.source, "relay");
+  assert.equal(after.offline, false);
+  const stored = await getAsk(record.id);
+  assert.equal(stored?.answer, "Boss reply");
+});
+
+test("a fallback still writes locally when no reply arrives during the await", async () => {
+  const record = createAsk("còn A03 không");
+  const after = await applyLocalFallback(record);
+  assert.equal(after.status, "ready");
+  assert.equal(after.source, "local");
+  assert.equal(after.offline, true);
+  assert.ok(after.answer.length > 0);
 });

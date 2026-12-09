@@ -51,20 +51,29 @@ export async function getAsk(id: string): Promise<AskRecord | null> {
   return record;
 }
 
+/** The stored record, which may differ from the record a caller is holding. */
+function currentAsk(record: AskRecord): AskRecord {
+  return asks().get(record.id) ?? record;
+}
+
 export async function applyLocalFallback(record: AskRecord): Promise<AskRecord> {
   // A relay reply can land while this runs (POST /api/ask/reply), or can already have
   // landed before the caller gave up on the webhook. Never replace a real answer.
-  if (record.status === "ready") return record;
-  const local = await localAskAnswer(record.question);
-  if (record.status === "ready") return record;
-  record.status = "ready";
-  record.answer = local.reply;
-  record.copies = local.copies;
-  record.source = "local";
-  record.offline = true;
-  record.updated_at = new Date().toISOString();
-  asks().set(record.id, record);
-  return record;
+  // Re-read the store instead of trusting the caller's copy: the reply may have
+  // replaced or updated it in the meantime.
+  const before = currentAsk(record);
+  if (before.status === "ready") return before;
+  const local = await localAskAnswer(before.question);
+  const after = currentAsk(record);
+  if (after.status === "ready") return after;
+  after.status = "ready";
+  after.answer = local.reply;
+  after.copies = local.copies;
+  after.source = "local";
+  after.offline = true;
+  after.updated_at = new Date().toISOString();
+  asks().set(after.id, after);
+  return after;
 }
 
 export function replyAsk(id: string, answer: string): AskRecord {
