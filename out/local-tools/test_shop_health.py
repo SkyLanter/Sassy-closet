@@ -100,3 +100,17 @@ def test_malformed_legacy_held_file_is_a_problem(tmp_path):
     text, problems = sh.build_report(tmp_path)
     assert any("legacy held list is str" in p for p in problems), problems
     assert "STATUS: OK" not in text
+
+
+def test_non_object_last_check_is_a_problem_not_a_crash(tmp_path):
+    import shutil
+    root = tmp_path / "ok"
+    shutil.copytree(FX / "ok", root)
+    (root / "auto-list/state/last_check.json").write_text("[1]", encoding="utf-8")
+    text, problems = sh.build_report(root)
+    assert any("last_check" in p for p in problems)
+    assert "last auto-list check" not in text
+    proc = subprocess.run([sys.executable, str(HERE / "shop_health.py"), "--root", str(root)],
+                          capture_output=True, text=True)
+    assert proc.returncode == 1
+    assert "Traceback" not in proc.stderr
