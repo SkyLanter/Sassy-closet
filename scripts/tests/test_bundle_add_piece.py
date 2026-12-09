@@ -1,6 +1,12 @@
 """Piece 102: atomic bundle writes (placeholder data only)."""
-import fcntl, os, subprocess, sys, tarfile
+import os, subprocess, sys, tarfile
 from types import SimpleNamespace
+
+import pytest
+
+# bundle_add_piece flocks its lock file, which is Unix-only. Skip this file on
+# Windows instead of breaking collection for every other test in scripts/tests.
+fcntl = pytest.importorskip("fcntl")
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import bundle_add_piece as bap  # noqa: E402
@@ -75,3 +81,12 @@ def test_lock_held_by_other_process(tmp_path):
     finally:
         holder.kill(); holder.wait()
     assert bap.run(_args(tmp_path, tgz, src), checks=OK, log=lambda *_: None) == 0
+
+
+def test_fcntl_is_guarded_before_bundle_add_piece_is_imported():
+    """A bare `import fcntl` here breaks collection for every other test on Windows."""
+    import os
+    src = open(os.path.join(os.path.dirname(__file__), "test_bundle_add_piece.py"), encoding="utf-8").read()
+    guard = src.index('fcntl = pytest.importorskip("fcntl")')
+    first_use = src.index("import bundle_add_piece")
+    assert guard < first_use, "the fcntl guard must run before bundle_add_piece is imported"
