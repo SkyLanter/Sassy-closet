@@ -19,6 +19,23 @@ _REPO_SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 if (_REPO_SCRIPTS / "held_policy.py").is_file() and str(_REPO_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(_REPO_SCRIPTS))
 
+try:  # same spelling rules the sell site uses (ma.ts canonicalMaSpelling)
+    from held_policy import norm_ma as _norm_ma
+except ImportError:  # standalone copy of this file: collapse padding the same way
+    import re as _re
+
+    _SPELLING = _re.compile(r"^([A-Z])(\d+)$", _re.ASCII)
+
+    def _norm_ma(value):
+        code = "" if value is None else str(value).strip().upper()
+        m = _SPELLING.match(code)
+        return f"{m.group(1)}{int(m.group(2)):02d}" if m else code
+
+
+def norm_legacy(value):
+    return _norm_ma(value)
+
+
 REL = {
     "catalog": "auto-list/state/live-catalog-latest.json",
     "held": "auto-list/state/held.json",
@@ -52,8 +69,12 @@ def held_codes(root):
     held, herr = load(root / REL["held"])
     if held is None:
         return None, None, herr, None
+    if not isinstance(held, (dict, list)):
+        return None, None, f"legacy held list is {type(held).__name__}, not a list or object", None
     keys = list(held.keys()) if isinstance(held, dict) else list(held)
-    return keys, "legacy", None, None
+    # The legacy file stores mãs as typed; normalise so "a 03"/"A3" still
+    # matches live "A03" instead of reporting a held leak as clean.
+    return keys, "legacy", None, norm_legacy
 
 
 def build_report(root, s06_expected=25):
@@ -67,9 +88,12 @@ def build_report(root, s06_expected=25):
     live = {}
     if cat is None:
         problems.append(f"catalog unreadable: {err}")
+    elif not isinstance(cat, dict) or not isinstance(cat.get("products"), list):
+        problems.append("catalog unreadable: no products list")
     else:
-        for p in cat.get("products", []):
-            live[p["ma"]] = p
+        for p in cat["products"]:
+            if isinstance(p, dict) and isinstance(p.get("ma"), str) and p["ma"].strip():
+                live[p["ma"]] = p
         lines.append(f"live count: {len(live)} (catalog updatedAt {cat.get('updatedAt', '?')})")
         s06 = live.get("S06")
         if s06 is None:

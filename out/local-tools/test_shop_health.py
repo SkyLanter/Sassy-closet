@@ -58,3 +58,27 @@ def test_data_held_normalises_never_list_against_live_keys(tmp_path):
     text, problems = sh.build_report(tmp_path)
     assert any("K06" in p for p in problems)
     assert "STATUS: OK" not in text
+
+
+def test_malformed_catalog_is_a_problem_not_a_crash(tmp_path):
+    state = tmp_path / "auto-list/state"
+    state.mkdir(parents=True)
+    (state / "held.json").write_text('["S14"]', encoding="utf-8")
+    for body in ('["not", "an", "object"]', '{"products": "nope"}', '{"products": [null, 3, {"ma": ""}]}'):
+        (state / "live-catalog-latest.json").write_text(body, encoding="utf-8")
+        text, problems = sh.build_report(tmp_path)
+        assert "PROBLEMS:" in text, body
+        assert any("catalog" in p for p in problems), (body, problems)
+
+
+def test_legacy_held_spelling_still_flags_a_live_leak(tmp_path):
+    state = tmp_path / "auto-list/state"
+    state.mkdir(parents=True)
+    (state / "held.json").write_text('[" s14 ", "K006"]', encoding="utf-8")
+    (state / "live-catalog-latest.json").write_text(
+        '{"products": [{"ma": "S14", "priceUsd": 32}, {"ma": "S06", "priceUsd": 25}]}',
+        encoding="utf-8")
+    text, problems = sh.build_report(tmp_path)
+    assert "held source: legacy auto-list/state/held.json" in text
+    assert any("s14" in p.lower() for p in problems), problems
+    assert "STATUS: OK" not in text
