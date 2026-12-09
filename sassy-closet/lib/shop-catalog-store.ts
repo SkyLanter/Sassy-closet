@@ -123,7 +123,12 @@ export async function loadShopCatalogForAdmin(): Promise<ShopCatalogList> {
   if (!selected.ok) {
     return selected;
   }
-  const document = await selected.port.read();
+  let document: unknown;
+  try {
+    document = await selected.port.read();
+  } catch {
+    return { ok: false, error: "Shop catalog storage could not be reached." };
+  }
   if (document === null) {
     return { ok: false, error: "Shop catalog is missing." };
   }
