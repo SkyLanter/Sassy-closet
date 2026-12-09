@@ -32,8 +32,14 @@ export async function PATCH(
   context: { params: Promise<{ ma: string }> },
 ) {
   const { ma } = await context.params;
+  // Same as POST: a non-form body must answer 400, not a store-outage 503.
+  let form: FormData;
   try {
-    const form = await request.formData();
+    form = await request.formData();
+  } catch {
+    return withIntakeDirectLinkHeaders(badBodyResponse());
+  }
+  try {
     const submission = await saveFromForm(form, ma);
     const urlMa = normalizeMa(ma);
     const savedMa = normalizeMa(submission.ma);
@@ -46,6 +52,10 @@ export async function PATCH(
   } catch (error) {
     return withIntakeDirectLinkHeaders(saveErrorResponse(error));
   }
+}
+
+function badBodyResponse(): NextResponse {
+  return NextResponse.json({ error: "Chưa lưu được, thử lại nha." }, { status: 400 });
 }
 
 function saveErrorResponse(error: unknown): NextResponse {
