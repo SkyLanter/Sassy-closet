@@ -72,8 +72,8 @@ def held_codes(root):
     if not isinstance(held, (dict, list)):
         return None, None, f"legacy held list is {type(held).__name__}, not a list or object", None
     keys = list(held.keys()) if isinstance(held, dict) else list(held)
-    # The legacy file stores mãs as typed; normalise so "a 03"/"A3" still
-    # matches live "A03" instead of reporting a held leak as clean.
+    # The legacy file stores mãs as typed; normalise so " s14 " / "K006" still
+    # match live "S14" / "K06" instead of reporting a held leak as clean.
     return keys, "legacy", None, norm_legacy
 
 
@@ -91,9 +91,14 @@ def build_report(root, s06_expected=25):
     elif not isinstance(cat, dict) or not isinstance(cat.get("products"), list):
         problems.append("catalog unreadable: no products list")
     else:
+        malformed = 0
         for p in cat["products"]:
             if isinstance(p, dict) and isinstance(p.get("ma"), str) and p["ma"].strip():
                 live[p["ma"]] = p
+            else:
+                malformed += 1
+        if malformed:
+            problems.append(f"catalog has {malformed} malformed product entr{'y' if malformed == 1 else 'ies'}")
         lines.append(f"live count: {len(live)} (catalog updatedAt {cat.get('updatedAt', '?')})")
         s06 = live.get("S06")
         if s06 is None:

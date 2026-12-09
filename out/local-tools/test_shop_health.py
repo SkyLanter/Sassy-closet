@@ -64,11 +64,17 @@ def test_malformed_catalog_is_a_problem_not_a_crash(tmp_path):
     state = tmp_path / "auto-list/state"
     state.mkdir(parents=True)
     (state / "held.json").write_text('["S14"]', encoding="utf-8")
-    for body in ('["not", "an", "object"]', '{"products": "nope"}', '{"products": [null, 3, {"ma": ""}]}'):
+    for body in ('["not", "an", "object"]', '{"products": "nope"}'):
         (state / "live-catalog-latest.json").write_text(body, encoding="utf-8")
         text, problems = sh.build_report(tmp_path)
-        assert "PROBLEMS:" in text, body
-        assert any("catalog" in p for p in problems), (body, problems)
+        assert any("catalog unreadable" in p for p in problems), (body, problems)
+    # Junk entries beside a valid row are reported on their own (S06 is fine here).
+    (state / "live-catalog-latest.json").write_text(
+        '{"products": [{"ma": "S06", "priceUsd": 25}, null, 3, {"ma": ""}]}', encoding="utf-8")
+    text, problems = sh.build_report(tmp_path)
+    assert any("3 malformed product entries" in p for p in problems), problems
+    assert "S06 price: $25 (OK)" in text
+    assert "STATUS: OK" not in text
 
 
 def test_legacy_held_spelling_still_flags_a_live_leak(tmp_path):
@@ -76,9 +82,21 @@ def test_legacy_held_spelling_still_flags_a_live_leak(tmp_path):
     state.mkdir(parents=True)
     (state / "held.json").write_text('[" s14 ", "K006"]', encoding="utf-8")
     (state / "live-catalog-latest.json").write_text(
-        '{"products": [{"ma": "S14", "priceUsd": 32}, {"ma": "S06", "priceUsd": 25}]}',
+        '{"products": [{"ma": "S14", "priceUsd": 32}, {"ma": "K06", "priceUsd": 40}, {"ma": "S06", "priceUsd": 25}]}',
         encoding="utf-8")
     text, problems = sh.build_report(tmp_path)
     assert "held source: legacy auto-list/state/held.json" in text
-    assert any("s14" in p.lower() for p in problems), problems
+    leak = next((p for p in problems if "held mã in live catalog" in p), "")
+    assert "s14" in leak.lower() and "k006" in leak.lower(), problems
+    assert "STATUS: OK" not in text
+
+
+def test_malformed_legacy_held_file_is_a_problem(tmp_path):
+    state = tmp_path / "auto-list/state"
+    state.mkdir(parents=True)
+    (state / "held.json").write_text('"not a held list"', encoding="utf-8")
+    (state / "live-catalog-latest.json").write_text(
+        '{"products": [{"ma": "S06", "priceUsd": 25}]}', encoding="utf-8")
+    text, problems = sh.build_report(tmp_path)
+    assert any("legacy held list is str" in p for p in problems), problems
     assert "STATUS: OK" not in text
