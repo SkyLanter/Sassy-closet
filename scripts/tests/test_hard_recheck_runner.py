@@ -150,6 +150,25 @@ def test_conflict_marker_flagged(fake):
     assert r.returncode != 0 and "conflict markers 3" in r.stdout
 
 
+def test_held_json_uncommitted_change_detected(fake):
+    """An uncommitted edit to data/held.json must fail the step, not pass it.
+
+    The step compared only "$BASE..HEAD", so a staged or working-tree edit to
+    held.json still printed "held.json unchanged: yes" and the run passed.
+    """
+    repo, base, env = fake
+    (repo / "data" / "held.json").write_text('{"heldIncomplete": [], "neverList": []}\n')
+    r = run(repo, base, env)
+    assert r.returncode != 0
+    assert "held.json unchanged: no" in r.stdout, r.stdout
+
+    # Staged is the same failure, and the committed check still works.
+    _git(repo, "add", "data/held.json")
+    r = run(repo, base, env)
+    assert r.returncode != 0
+    assert "held.json unchanged: no" in r.stdout, r.stdout
+
+
 def test_held_json_change_detected(fake):
     repo, base, env = fake
     (repo / "data" / "held.json").write_text('{"heldIncomplete": [], "neverList": []}\n')
