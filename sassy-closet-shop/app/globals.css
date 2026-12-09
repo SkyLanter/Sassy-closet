@@ -1499,14 +1499,9 @@ input.shop-search-field:focus-visible {
   color: #111111;
 }
 
-/* Hero side bands match the paper page. The 1px divider is the grid gap. */
+/* Hero side bands match the paper page. */
 .hero-editorial {
   background-color: var(--paper);
-}
-
-.hero-editorial .grid {
-  background-color: transparent;
-  gap: 0;
 }
 
 .ky-gallery-frame,
