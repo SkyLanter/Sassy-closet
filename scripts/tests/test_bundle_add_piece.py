@@ -1,6 +1,12 @@
 """Piece 102: atomic bundle writes (placeholder data only)."""
-import fcntl, os, subprocess, sys, tarfile
+import os, subprocess, sys, tarfile
 from types import SimpleNamespace
+
+import pytest
+
+# bundle_add_piece flocks its lock file, which is Unix-only. Skip this file on
+# Windows instead of breaking collection for every other test in scripts/tests.
+fcntl = pytest.importorskip("fcntl")
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import bundle_add_piece as bap  # noqa: E402
@@ -75,3 +81,23 @@ def test_lock_held_by_other_process(tmp_path):
     finally:
         holder.kill(); holder.wait()
     assert bap.run(_args(tmp_path, tgz, src), checks=OK, log=lambda *_: None) == 0
+
+
+def test_fcntl_masked_skips_the_file_instead_of_erroring():
+    """Mask fcntl (what Windows looks like) and prove pytest skips, not errors.
+
+    A bare `import fcntl` here aborts collection for the whole scripts/tests run,
+    so this runs the real collection in a child process with fcntl unimportable.
+    """
+    target = os.path.join(os.path.dirname(__file__), "test_bundle_add_piece.py")
+    child = (
+        "import sys, pytest\n"
+        "sys.modules['fcntl'] = None\n"
+        "sys.exit(pytest.main(['--collect-only', '-q', '-rs', '-p', 'no:cacheprovider', %r]))\n"
+    ) % target
+    done = subprocess.run([sys.executable, "-c", child], capture_output=True, text=True)
+    output = done.stdout + done.stderr
+    # rc 5 means "no tests collected": the whole file skipped, which is the pass case here.
+    assert done.returncode in (0, 5), output
+    assert "SKIPPED" in output, output
+    assert "error" not in output.lower(), output
