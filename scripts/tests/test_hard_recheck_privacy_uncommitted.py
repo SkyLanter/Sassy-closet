@@ -241,3 +241,30 @@ def test_untracked_binary_stays_pass(fake):
     assert "CLEAN" in log
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert "HARD RECHECK: PASS" in proc.stdout
+
+
+def test_unstaged_non_ascii_path_under_archive_fails_privacy(fake):
+    """A non-ASCII tracked path must reach privacy_scan, not die as a quoted string.
+
+    git quotes non-ASCII paths unless core.quotepath=false, and privacy_scan can
+    then only see "b/out/archive/341..." octal, so archive_path and the allowlist
+    never match and the file passes silently. The file is already committed, so
+    only the working-tree diff can see it.
+    """
+    repo, base, env = fake
+    name = "out/archive/\u1ea3nh.bin"
+    p = repo / name
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(b"\x00\x01bin")
+    _git(repo, "add", "-f", name)          # out/ is gitignored
+    _git(repo, "commit", "-qm", "bin")
+    head = _git(repo, "rev-parse", "HEAD")  # base..HEAD is empty: only the tree is scanned
+    p.write_bytes(b"\x00\x01bin2")
+    # pin git's default quoting repo-locally; system/global config must not decide the case
+    _git(repo, "config", "core.quotepath", "true")
+    proc, by = _status(repo, head, env)
+    log = (latest(repo) / "privacy.log").read_text(encoding="utf-8")
+    assert by["privacy"]["status"] == "FAIL", log
+    assert "archive_path" in log, log
+    assert proc.returncode != 0
+    assert "HARD RECHECK: FAIL" in proc.stdout
