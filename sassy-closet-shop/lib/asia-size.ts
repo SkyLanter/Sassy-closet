@@ -61,7 +61,15 @@ export function parseAsiaSizes(raw: unknown): ShopSize[] {
       continue;
     }
     const rawText = String(item).trim();
-    const upper = rawText.toUpperCase();
+    // "2 XL", "2-XL", and "X-L" are the same letters as "2XL" and "XL".
+    // A space or hyphen must not leave the shorter letter (XL or L).
+    const upper = rawText
+      .toUpperCase()
+      .replace(/\b3[\s-]+XL\b/g, "3XL")
+      .replace(/\b2[\s-]+XL\b/g, "2XL")
+      .replace(/\b2[\s-]+XS\b/g, "2XS")
+      .replace(/\bX[\s-]+L\b/g, "XL")
+      .replace(/\bX[\s-]+S\b/g, "XS");
     // Drop only a letter that is the US size ("US M", "M (US)", "美码 M").
     // A US note on a different value ("S (US 2-4)") still yields the Asia letter.
     if (asiaLetterIsUsSize(upper)) {
