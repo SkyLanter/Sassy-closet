@@ -95,17 +95,22 @@ def candidate_sot_paths(explicit: Path | None = None) -> list[Path]:
 
 def locate_sot(explicit: Path | None = None, *, must_exist: bool = True) -> Path:
     """Return the SoT path. Prefer --workbook / $SASSY_SOT / OneDrive."""
-    for path in candidate_sot_paths(explicit):
+    if explicit is not None:
+        # An explicit --workbook is the answer or an error: never fall back to
+        # the default places. The default list also holds the live SoT book, so
+        # falling back on a typo made the mutating CLI write to the live book.
+        path = Path(explicit).expanduser()
         if path.is_file():
             return path
-    if explicit is not None:
-        path = Path(explicit).expanduser()
-        if must_exist and not path.is_file():
+        if must_exist:
             raise WorkbookError(
                 f"workbook not found: {path}. "
                 f"Pass --workbook or set {ENV_SOT}. Kit syncs to OneDrive {ONEDRIVE_SOT}."
             )
         return path
+    for path in candidate_sot_paths(None):
+        if path.is_file():
+            return path
     if not must_exist:
         return Path(ONEDRIVE_SOT).name
     searched = "\n  ".join(str(p) for p in candidate_sot_paths(explicit)[:8])
