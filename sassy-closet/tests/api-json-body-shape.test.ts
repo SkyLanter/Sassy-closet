@@ -93,6 +93,37 @@ test("/api/find-ma answers 400 when the body is not a photo form", async () => {
   });
 });
 
+test("/api/submissions answers 400 — not a 503 store outage — when the body is not a form", async () => {
+  await withCleanEnv(async () => {
+    const { resetStoreBackendForTests } = await import("../lib/store-backend");
+    resetStoreBackendForTests();
+    const { POST } = await import("../app/api/submissions/route");
+    const { PATCH } = await import("../app/api/submissions/[ma]/route");
+    const notForms: Array<[string, () => Request]> = [
+      ["no body", () => new Request("http://l/x", { method: "POST" })],
+      ["json body", () => jsonRequest("{}")],
+      ["json null", () => jsonRequest("null")],
+      [
+        "text body",
+        () => new Request("http://l/x", { method: "POST", headers: { "content-type": "text/plain" }, body: "hi" }),
+      ],
+    ];
+    for (const [label, make] of notForms) {
+      const created = await POST(make());
+      assert.equal(created.status, 400, `POST ${label}`);
+      const createdBody = (await created.json()) as { error: string; storeUnavailable?: boolean };
+      assert.match(createdBody.error, /Chưa lưu được/, `POST ${label}`);
+      assert.equal(createdBody.storeUnavailable, undefined, `POST ${label} must not look like a store outage`);
+
+      const patched = await PATCH(make(), { params: Promise.resolve({ ma: "A01" }) });
+      assert.equal(patched.status, 400, `PATCH ${label}`);
+      const patchedBody = (await patched.json()) as { error: string; storeUnavailable?: boolean };
+      assert.match(patchedBody.error, /Chưa lưu được/, `PATCH ${label}`);
+      assert.equal(patchedBody.storeUnavailable, undefined, `PATCH ${label} must not look like a store outage`);
+    }
+  });
+});
+
 test("/api/find-ma still searches a real photo form and still rejects a form with no photo", async () => {
   await withCleanEnv(async () => {
     const { resetStoreBackendForTests } = await import("../lib/store-backend");
