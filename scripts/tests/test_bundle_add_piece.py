@@ -83,10 +83,20 @@ def test_lock_held_by_other_process(tmp_path):
     assert bap.run(_args(tmp_path, tgz, src), checks=OK, log=lambda *_: None) == 0
 
 
-def test_fcntl_is_guarded_before_bundle_add_piece_is_imported():
-    """A bare `import fcntl` here breaks collection for every other test on Windows."""
-    import os
-    src = open(os.path.join(os.path.dirname(__file__), "test_bundle_add_piece.py"), encoding="utf-8").read()
-    guard = src.index('fcntl = pytest.importorskip("fcntl")')
-    first_use = src.index("import bundle_add_piece")
-    assert guard < first_use, "the fcntl guard must run before bundle_add_piece is imported"
+def test_fcntl_masked_skips_the_file_instead_of_erroring():
+    """Mask fcntl (what Windows looks like) and prove pytest skips, not errors.
+
+    A bare `import fcntl` here aborts collection for the whole scripts/tests run,
+    so this runs the real collection in a child process with fcntl unimportable.
+    """
+    target = os.path.join(os.path.dirname(__file__), "test_bundle_add_piece.py")
+    child = (
+        "import sys, pytest\n"
+        "sys.modules['fcntl'] = None\n"
+        "sys.exit(pytest.main(['--collect-only', '-q', '-rs', '-p', 'no:cacheprovider', %r]))\n"
+    ) % target
+    done = subprocess.run([sys.executable, "-c", child], capture_output=True, text=True)
+    output = done.stdout + done.stderr
+    assert done.returncode == 0, output
+    assert "SKIPPED" in output, output
+    assert "error" not in output.lower(), output
