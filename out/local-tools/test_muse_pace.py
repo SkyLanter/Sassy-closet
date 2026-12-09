@@ -55,3 +55,20 @@ def test_cli_ahead():
     r = run("--used-pct", "60", "--reset-date", "2026-10-19", "--now", "2026-10-15T02:49Z",
             "--backlog", str(FX / "backlog_first_done.md"))
     assert "AHEAD by 15.5 points" in r.stdout and "#2 Beta" in r.stdout
+
+
+def test_week_days_zero_is_a_usage_error():
+    r = run("--used-pct", "0", "--reset-date", "2026-10-19", "--now", "2026-10-15T02:49Z",
+            "--week-days", "0", "--backlog", str(FX / "backlog_basic.md"))
+    assert r.returncode == 2, r.stdout
+    assert "--week-days must be > 0" in r.stderr
+
+
+def test_non_utf8_backlog_is_reported_not_raised(tmp_path):
+    bad = tmp_path / "backlog.md"
+    bad.write_bytes(bytes([0x31, 0x2e, 0x20, 0x63, 0x61, 0x66, 0xe9, 0x20, 0x5b, 0x44, 0x4f, 0x4e, 0x45, 0x5d, 0x0a]))
+    r = run("--used-pct", "0", "--reset-date", "2026-10-19", "--now", "2026-10-15T02:49Z",
+            "--backlog", str(bad))
+    assert r.returncode == 0, r.stderr
+    assert "backlog unreadable" in r.stdout
+    assert r.stderr.strip() == ""
