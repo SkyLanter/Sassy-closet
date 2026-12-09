@@ -13,7 +13,7 @@ xml="out/test-results/junit-$stamp.xml"
 rc_local=$?
 "$PY" -m pytest --junitxml="$xml" "$@"
 rc=$?
-echo "junit: $xml"
 echo "junit: $xml_local"
+echo "junit: $xml"
 [ "$rc" = 0 ] || exit "$rc"
 exit "$rc_local"
