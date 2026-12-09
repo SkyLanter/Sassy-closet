@@ -52,7 +52,11 @@ export async function getAsk(id: string): Promise<AskRecord | null> {
 }
 
 export async function applyLocalFallback(record: AskRecord): Promise<AskRecord> {
+  // A relay reply can land while this runs (POST /api/ask/reply), or can already have
+  // landed before the caller gave up on the webhook. Never replace a real answer.
+  if (record.status === "ready") return record;
   const local = await localAskAnswer(record.question);
+  if (record.status === "ready") return record;
   record.status = "ready";
   record.answer = local.reply;
   record.copies = local.copies;
