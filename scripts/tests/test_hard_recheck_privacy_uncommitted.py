@@ -248,7 +248,8 @@ def test_unstaged_non_ascii_path_under_archive_fails_privacy(fake):
 
     git quotes non-ASCII paths unless core.quotepath=false, and privacy_scan can
     then only see "b/out/archive/341..." octal, so archive_path and the allowlist
-    never match and the file passes silently.
+    never match and the file passes silently. The file is already committed, so
+    only the working-tree diff can see it.
     """
     repo, base, env = fake
     name = "out/archive/\u1ea3nh.bin"
@@ -257,12 +258,11 @@ def test_unstaged_non_ascii_path_under_archive_fails_privacy(fake):
     p.write_bytes(b"\x00\x01bin")
     _git(repo, "add", "-f", name)          # out/ is gitignored
     _git(repo, "commit", "-qm", "bin")
+    head = _git(repo, "rev-parse", "HEAD")  # base..HEAD is empty: only the tree is scanned
     p.write_bytes(b"\x00\x01bin2")
-    # force git's default quoting so the case holds even where a global config
-    # turns quotepath off
-    env = {**env, "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.quotepath",
-           "GIT_CONFIG_VALUE_0": "true"}
-    proc, by = _status(repo, base, env)
+    # pin git's default quoting repo-locally; system/global config must not decide the case
+    _git(repo, "config", "core.quotepath", "true")
+    proc, by = _status(repo, head, env)
     log = (latest(repo) / "privacy.log").read_text(encoding="utf-8")
     assert by["privacy"]["status"] == "FAIL", log
     assert "archive_path" in log, log
