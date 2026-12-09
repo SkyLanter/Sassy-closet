@@ -1,6 +1,24 @@
 import { TYPE_LABELS } from "@/lib/catalog";
 import { categoryFromSlug } from "@/lib/categories";
 
+/**
+ * Heading total. A category route (`/c/<slug>`) sums every type, as main does.
+ * Home sums the types on screen, so a Dresses tab reads that section only.
+ */
+export function looksBrowseTotal<T extends string>(
+  landingType: string | null,
+  types: readonly T[],
+  shownTypes: readonly T[],
+  sectionLength: (type: T) => number,
+): number {
+  const counted = landingType ? types : shownTypes;
+  let total = 0;
+  for (const type of counted) {
+    total += sectionLength(type);
+  }
+  return total;
+}
+
 export function lookCountLabel(count: number, more = false): string {
   const noun = count === 1 ? "look" : "looks";
   if (more) {

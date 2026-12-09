@@ -1,9 +1,11 @@
 "use client";
 
-import type { KeyboardEvent, ReactNode } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import { AnimatedProductGrid } from "@/components/animated-product-grid";
+import { CategoryLandingScroll } from "@/components/category-landing-scroll";
 import { useCategorySpy } from "@/components/category-spy";
 import { ContentWaveLooks, useContentWave } from "@/components/content-wave";
 import { LooksSortChips } from "@/components/looks-sort";
@@ -15,15 +17,17 @@ import { SizeFilterChips } from "@/components/size-filter";
 import { useShopSearch } from "@/components/shop-search";
 import type { AsiaSizeLetter } from "@/lib/asia-size";
 import { categoryBottomSections } from "@/lib/category-bottom";
-import { categoryAriaLabel, categoryFilterLabel, categoryHref, categorySectionId, TYPE_SLUGS } from "@/lib/categories";
+import { categoryAriaLabel, categoryFilterLabel, categoryFromHash, categoryHref, categorySectionId, TYPE_SLUGS } from "@/lib/categories";
 import { DEFAULT_SHOP_SORT, sortShopLooks, type ShopSortId } from "@/lib/fb-rank";
 import { scrollChromeChildIntoView } from "@/lib/gallery-snap";
+import { looksFilterScrollBehavior, looksFilterScrollTarget } from "@/lib/looks-filter-scroll";
 import {
   CATEGORY_ALL_CLOTHES_HEADING,
   CATEGORY_TRENDING_HEADING,
   collectionEmptyCopy,
   FEATURED_ALL_ARIA,
   lookCountLabel,
+  looksBrowseTotal,
 } from "@/lib/look-count";
 import { filterLooksByQuery, LOOK_SEARCH_TAB_EMPTY, searchQuoteText, shopSearchNeedle } from "@/lib/look-search";
 import { easeOutFast, slideDirection } from "@/lib/motion";
@@ -50,10 +54,13 @@ export function FeaturedBoard({
 }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [section, setSection] = useState<Filter>(landingType ?? "all");
+  const [browseType, setBrowseType] = useState<Filter>("all");
+  const [hashLanding, setHashLanding] = useState(false);
   const [size, setSize] = useState<AsiaSizeLetter | null>(null);
   const [sort, setSort] = useState<ShopSortId>(DEFAULT_SHOP_SORT);
   const [direction, setDir] = useState(1);
   const tabRailRef = useRef<HTMLDivElement>(null);
+  const browseTypeRef = useRef<Filter>("all");
   const reduced = useReducedMotion();
   const wave = useContentWave();
   const { setActive } = useCategorySpy();
@@ -88,7 +95,9 @@ export function FeaturedBoard({
     }
     return next;
   }, [activeSize, searched, sort, types]);
-  const shownTypes = landingType ? [landingType] : types;
+  const routeTypes = landingType ? [landingType] : types;
+  const shownTypes =
+    landingType || browseType === "all" ? routeTypes : routeTypes.filter((type) => type === browseType);
   const bottom = useMemo(
     () =>
       landingType
@@ -100,18 +109,73 @@ export function FeaturedBoard({
     () => countLooksByType(searched, types, activeSize),
     [activeSize, searched, types],
   );
-  const browseCount = useMemo(() => {
-    let total = 0;
-    for (const type of types) {
-      total += sections.get(type)?.length ?? 0;
-    }
-    return total;
-  }, [sections, types]);
+  const browseCount = useMemo(
+    () => looksBrowseTotal(landingType, types, shownTypes, (type) => sections.get(type)?.length ?? 0),
+    [landingType, sections, shownTypes, types],
+  );
   const countLabel = lookCountLabel(browsing ? browseCount : visible.length);
+
+  const chooseBrowse = useCallback(
+    (next: Filter, fromHash = false) => {
+      const changed = browseTypeRef.current !== next;
+      browseTypeRef.current = next;
+      setBrowseType(next);
+      setSection(next);
+      setHashLanding(fromHash && next !== "all");
+      if (changed) {
+        wave.play();
+      }
+    },
+    [wave],
+  );
+
+  const revealLooksRail = useCallback(() => {
+    const rail = tabRailRef.current;
+    if (!rail) {
+      return;
+    }
+    const chrome = document.querySelector("[data-testid='shop-chrome']");
+    const chromeBottom = chrome?.getBoundingClientRect().bottom ?? 0;
+    const section = document.querySelector<HTMLElement>("[data-testid='category-section']");
+    const margin = section ? Number.parseFloat(getComputedStyle(section).scrollMarginTop) || 0 : 0;
+    const line = (chromeBottom > 0 ? chromeBottom : margin) + 8;
+    const railTop = rail.getBoundingClientRect().top;
+    if (railTop >= line - 1) {
+      return;
+    }
+    window.scrollBy(0, railTop - line);
+  }, []);
+
+  const placeFilteredLooks = useCallback(() => {
+    const rail = tabRailRef.current;
+    if (!rail) {
+      return;
+    }
+    const chrome = document.querySelector("[data-testid='shop-chrome']");
+    const headerBottom = chrome?.getBoundingClientRect().bottom ?? 0;
+    const card = document.querySelector<HTMLElement>("[data-testid='category-section'] [data-testid='look-card']");
+    const cardBox = card?.getBoundingClientRect();
+    const target = looksFilterScrollTarget({
+      scrollY: window.scrollY,
+      railTop: rail.getBoundingClientRect().top,
+      headerBottom,
+      viewportHeight: window.innerHeight,
+      firstCardTop: cardBox ? cardBox.top : null,
+      firstCardBottom: cardBox ? cardBox.bottom : null,
+    });
+    if (target == null || Math.abs(window.scrollY - target) < 1) {
+      return;
+    }
+    window.scrollTo({ top: target, behavior: looksFilterScrollBehavior(Boolean(reduced)) });
+  }, [reduced]);
 
   useEffect(() => {
     if (!browsing) {
       setActive(null);
+      return;
+    }
+    if (!landingType) {
+      setActive(browseType === "all" ? null : browseType);
       return;
     }
     let frame = 0;
@@ -154,11 +218,79 @@ export function FeaturedBoard({
         window.cancelAnimationFrame(frame);
       }
     };
-  }, [browsing, landingType, setActive, types]);
+  }, [browseType, browsing, landingType, setActive, types]);
 
   useEffect(() => {
     return () => setActive(null);
   }, [setActive]);
+
+  useLayoutEffect(() => {
+    if (!browsing || landingType) {
+      return;
+    }
+    const applyHash = () => {
+      const hash = window.location.hash;
+      if (hash === "" || hash === "#featured-collection") {
+        if (browseTypeRef.current === "all") {
+          return;
+        }
+        chooseBrowse("all");
+        return;
+      }
+      const type = categoryFromHash(hash);
+      if (!type || browseTypeRef.current === type) {
+        return;
+      }
+      chooseBrowse(type, true);
+    };
+    applyHash();
+    window.addEventListener("hashchange", applyHash);
+    return () => window.removeEventListener("hashchange", applyHash);
+  }, [browsing, chooseBrowse, landingType]);
+
+  useLayoutEffect(() => {
+    if (!hashLanding || browseType === "all" || landingType) {
+      return;
+    }
+    const section = document.getElementById(categorySectionId(browseType));
+    const rail = tabRailRef.current;
+    const chrome = document.querySelector("[data-testid='shop-chrome']");
+    if (section && rail && chrome) {
+      const chromeBottom = chrome.getBoundingClientRect().bottom;
+      const railToSection = section.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+      if (chromeBottom > 0 && railToSection > 0) {
+        section.style.scrollMarginTop = `${Math.ceil(chromeBottom + railToSection)}px`;
+      }
+    }
+    let follow = 0;
+    let debounce = 0;
+    const frame = window.requestAnimationFrame(() => {
+      revealLooksRail();
+      follow = window.requestAnimationFrame(() => {
+        revealLooksRail();
+      });
+    });
+    const onScroll = () => {
+      window.clearTimeout(debounce);
+      debounce = window.setTimeout(() => {
+        revealLooksRail();
+      }, 40);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    const stop = window.setTimeout(() => {
+      window.removeEventListener("scroll", onScroll);
+      revealLooksRail();
+    }, 360);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      if (follow) {
+        window.cancelAnimationFrame(follow);
+      }
+      window.clearTimeout(debounce);
+      window.clearTimeout(stop);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, [browseType, hashLanding, landingType, revealLooksRail]);
 
   useEffect(() => {
     if (!browsing) {
@@ -321,7 +453,12 @@ export function FeaturedBoard({
                     count={counts.all ?? 0}
                     position={1}
                     setSize={order.length}
-                    onClick={() => wave.play()}
+                    onClick={() => {
+                      flushSync(() => chooseBrowse("all"));
+                      window.requestAnimationFrame(() => {
+                        revealLooksRail();
+                      });
+                    }}
                     reduced={Boolean(reduced)}
                     ariaName={FEATURED_ALL_ARIA}
                   >
@@ -343,7 +480,45 @@ export function FeaturedBoard({
                     count={counts[type] ?? 0}
                     position={typeIndex + 2}
                     setSize={order.length}
-                    onClick={() => wave.play()}
+                    onClick={
+                      landingType
+                        ? () => wave.play()
+                        : (event) => {
+                            event.preventDefault();
+                            const hash = `#${categorySectionId(type)}`;
+                            flushSync(() => chooseBrowse(type));
+                            if (window.location.hash !== hash) {
+                              window.history.pushState(null, "", hash);
+                            }
+                            const tab = document.getElementById(tabId(type));
+                            if (tab instanceof HTMLElement) {
+                              tab.focus({ preventScroll: true });
+                            }
+                            placeFilteredLooks();
+                            let follow = 0;
+                            const frame = window.requestAnimationFrame(() => {
+                              placeFilteredLooks();
+                              follow = window.requestAnimationFrame(() => {
+                                placeFilteredLooks();
+                              });
+                            });
+                            const onScroll = () => {
+                              placeFilteredLooks();
+                            };
+                            window.addEventListener("scroll", onScroll, { passive: true });
+                            const stop = window.setTimeout(() => {
+                              window.removeEventListener("scroll", onScroll);
+                              window.cancelAnimationFrame(frame);
+                              window.cancelAnimationFrame(follow);
+                            }, 250);
+                            const finish = () => {
+                              window.removeEventListener("pointerdown", finish, true);
+                              window.clearTimeout(stop);
+                              window.removeEventListener("scroll", onScroll);
+                            };
+                            window.addEventListener("pointerdown", finish, true);
+                          }
+                    }
                     reduced={Boolean(reduced)}
                     ariaName={categoryAriaLabel(type)}
                     clearable={landingType === type}
@@ -395,6 +570,9 @@ export function FeaturedBoard({
         <SearchResultsBar query={needle} />
         {browsing ? (
           <div id="featured-panel" data-shop-sort={sort} data-shop-size={activeSize ?? undefined} className="mt-4">
+            {hashLanding && browseType !== "all" ? (
+              <CategoryLandingScroll key={browseType} sectionId={categorySectionId(browseType)} />
+            ) : null}
             <ContentWaveLooks>
               {shownTypes.map((type, index) => {
                 const items = sections.get(type) ?? [];
@@ -596,7 +774,7 @@ function FilterTab({
   count: number;
   position: number;
   setSize: number;
-  onClick: () => void;
+  onClick: (event: MouseEvent<HTMLAnchorElement> | MouseEvent<HTMLButtonElement>) => void;
   reduced: boolean;
   children: ReactNode;
   ariaName: string;
