@@ -97,6 +97,7 @@ def test_fcntl_masked_skips_the_file_instead_of_erroring():
     ) % target
     done = subprocess.run([sys.executable, "-c", child], capture_output=True, text=True)
     output = done.stdout + done.stderr
-    assert done.returncode == 0, output
+    # rc 5 means "no tests collected": the whole file skipped, which is the pass case here.
+    assert done.returncode in (0, 5), output
     assert "SKIPPED" in output, output
     assert "error" not in output.lower(), output
