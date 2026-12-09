@@ -1,7 +1,8 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { get, put } from "@vercel/blob";
 import { createClient } from "@vercel/kv";
+import { writeFileAtomic } from "@/lib/atomic-write";
 import { getCatalogStorageInfo } from "@/lib/catalog-store";
 import { emptyPipelineDocument, parsePipelineDocument, type PipelineDocument } from "@/lib/pipeline";
 import { siteId } from "@/lib/site-runtime";
@@ -115,9 +116,8 @@ export async function writePipelineRecord(document: PipelineDocument): Promise<P
     await client.set(pipelineKvKey(id), stamped);
     return stamped;
   }
-  const file = localPipelinePath();
-  await mkdir(path.dirname(file), { recursive: true });
-  await writeFile(file, json, "utf8");
+  // Atomic swap: a crash mid-write must leave the previous pipeline file readable.
+  await writeFileAtomic(localPipelinePath(), json);
   return stamped;
 }
 
