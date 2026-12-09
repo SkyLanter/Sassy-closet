@@ -524,7 +524,12 @@ export async function readStoredCatalogRecord(
     try {
       const raw = await client.get<unknown>(catalogKvKey());
       if (raw !== null && raw !== undefined) {
-        return { document: parseCatalogDocument(raw), source: "kv" };
+        try {
+          return { document: parseCatalogDocument(raw), source: "kv" };
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : "invalid catalog.v1";
+          throw new CatalogCorruptError(`Stored KV catalog is corrupt and will not fall back. ${detail}`);
+        }
       }
     } catch (error) {
       if (isCatalogCorruptError(error)) {
@@ -537,7 +542,14 @@ export async function readStoredCatalogRecord(
   if (localPersistAllowed()) {
     try {
       const text = await readFile(localCatalogPath(), "utf8");
-      return { document: parseCatalogDocument(JSON.parse(text) as unknown), source: "local" };
+      try {
+        return { document: parseCatalogDocument(JSON.parse(text) as unknown), source: "local" };
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : "invalid catalog.v1";
+        throw new CatalogCorruptError(
+          `Stored local catalog file is corrupt and will not fall back. ${detail}`,
+        );
+      }
     } catch (error) {
       if (error && typeof error === "object" && "code" in error && (error as { code?: string }).code === "ENOENT") {
         return null;
