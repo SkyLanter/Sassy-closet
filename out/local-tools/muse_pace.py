@@ -9,6 +9,7 @@ Assumes the weekly window ends at reset-date <reset-time> UTC (default 00:00,
 because Muse shows a date but no time) and started week-days earlier.
 """
 import argparse
+import math
 import re
 import sys
 from datetime import datetime, timedelta, timezone
@@ -76,11 +77,16 @@ def main(argv=None):
     ap.add_argument("--reset-time", default="00:00", help="UTC HH:MM (assumed; default 00:00)")
     ap.add_argument("--backlog", default=str(DEFAULT_BACKLOG))
     a = ap.parse_args(argv)
-    if a.week_days <= 0:
+    if not math.isfinite(a.week_days) or a.week_days <= 0:
         ap.error("--week-days must be > 0")
+    if not math.isfinite(a.used_pct):
+        ap.error("--used-pct must be a finite number")
 
-    now = parse_now(a.now)
-    exp, start, end = expected_pct(now, a.reset_date, a.week_days, a.reset_time)
+    try:
+        now = parse_now(a.now)
+        exp, start, end = expected_pct(now, a.reset_date, a.week_days, a.reset_time)
+    except (ValueError, OverflowError) as e:
+        ap.error(f"bad --now / --reset-date / --reset-time: {e}")
     diff = a.used_pct - exp
     print(f"window: {start:%Y-%m-%d %H:%M}Z -> {end:%Y-%m-%d %H:%M}Z ({a.week_days:g} days)")
     print(f"now: {now:%Y-%m-%d %H:%M}Z")

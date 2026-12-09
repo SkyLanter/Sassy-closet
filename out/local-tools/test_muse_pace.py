@@ -72,3 +72,37 @@ def test_non_utf8_backlog_is_reported_not_raised(tmp_path):
     assert r.returncode == 0, r.stderr
     assert "backlog unreadable" in r.stdout
     assert r.stderr.strip() == ""
+
+
+BASE = ["--used-pct", "0", "--reset-date", "2026-10-19", "--now", "2026-10-15T02:49Z",
+        "--backlog", str(FX / "backlog_basic.md")]
+
+
+@pytest.mark.parametrize("bad", ["nan", "inf", "-inf"])
+def test_week_days_non_finite_is_a_usage_error(bad):
+    r = run(*BASE, f"--week-days={bad}")
+    assert r.returncode == 2, r.stdout
+    assert "--week-days must be > 0" in r.stderr
+
+
+@pytest.mark.parametrize("bad", ["nan", "inf", "-inf"])
+def test_used_pct_non_finite_is_a_usage_error(bad):
+    rest = BASE[2:]  # drop "--used-pct", "0"
+    r = run(f"--used-pct={bad}", *rest)
+    assert r.returncode == 2, r.stdout
+    assert "--used-pct must be a finite number" in r.stderr
+    assert "AHEAD by nan" not in r.stdout
+
+
+@pytest.mark.parametrize("flag,value", [("--reset-time", "9"), ("--reset-time", "25:00"),
+                                        ("--reset-date", "2026-13-01"), ("--now", "garbage")])
+def test_bad_time_args_are_usage_errors(flag, value):
+    args = [a for a in BASE]
+    if flag in ("--reset-time",):
+        args = args + [flag, value]
+    else:
+        args[args.index(flag) + 1] = value
+    r = run(*args)
+    assert r.returncode == 2, (r.stdout, r.stderr)
+    assert "Traceback" not in r.stderr, r.stderr
+    assert "bad --now" in r.stderr
