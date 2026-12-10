@@ -25,7 +25,8 @@ Reduced mode (--reduced --snapshot data/daily-inputs/snapshot.json) runs on the
 cost-free export from scripts/export_daily_inputs.py. Cost-based sections
 (too_cheap, held_sheet, intake_gaps) report SKIP-NO-COSTS and never FAIL. The
 snapshot_rules section still checks: held mã live -> FAIL, S06 off $25 -> FAIL,
-live mã without a $ price -> WARN.
+live mã without a $ price -> WARN. A mã counts as held when the snapshot says so
+or data/held.json (or --held-policy) lists it.
 
 held_photos (--held-photos report.json from scripts/held_photo_check.py): WARN
 when any held mã photo URL still answers 200, never FAIL (a bad/missing report
@@ -69,7 +70,7 @@ import host_health_check  # noqa: E402
 import held_price_proposal  # noqa: E402
 import intake_gaps  # noqa: E402
 import too_cheap_check  # noqa: E402
-from held_policy import norm_ma  # noqa: E402
+from held_policy import load_held_policy, norm_ma  # noqa: E402
 
 EXIT = {"PASS": 0, "WARN": 1, "FAIL": 2}
 RANK = {"PASS": 0, "SKIP": 0, "SKIP-NO-COSTS": 0, "WARN": 1, "FAIL": 2}
@@ -180,10 +181,17 @@ def load_snapshot(path: Path) -> dict:
     return snap
 
 
-def judge_snapshot(snap: dict) -> dict:
+def judge_snapshot(snap: dict, held_policy: Path | None = None) -> dict:
     fail, warn = [], []
+    policy = load_held_policy(held_policy)
     items = [{**i, "ma": norm_ma(i.get("ma"))} for i in snap["items"]]
-    held_live = [i["ma"] for i in items if i.get("held") and i.get("live")]
+
+    def is_held(item: dict) -> bool:
+        # A stale snapshot can say held=false (or omit it) for a mã that
+        # data/held.json now lists, so the shared held list wins.
+        return bool(item.get("held")) or policy.skip_reason(item["ma"]) is not None
+
+    held_live = [i["ma"] for i in items if is_held(i) and i.get("live")]
     if held_live:
         fail.append("held mã live: " + ", ".join(held_live))
     s06 = next((i for i in items if i["ma"] == "S06" and i.get("live")), None)
@@ -196,7 +204,7 @@ def judge_snapshot(snap: dict) -> dict:
     if not any(i["ma"] == "S06" and i.get("live") for i in items):
         warn.append(f"no live S06 row in snapshot (S06 should be live at ${S06_LOCK})")
     live = sum(1 for i in items if i.get("live"))
-    held = sum(1 for i in items if i.get("held"))
+    held = sum(1 for i in items if is_held(i))
     return _section("snapshot_rules", fail, warn,
                     [f"snapshot {snap.get('date')}: {len(items)} mã, {live} live, {held} held"],
                     {"live": live, "held": held, "mas": len(items)})
@@ -217,8 +225,8 @@ def hosts_section(enabled: bool, runner=None) -> dict:
         return errored("hosts", e)
 
 
-def reduced_sections(snap: dict) -> list[dict]:
-    return [skip_no_costs(n) for n in COST_SECTIONS] + [judge_snapshot(snap), held_photos_reduced()]
+def reduced_sections(snap: dict, held_policy: Path | None = None) -> list[dict]:
+    return [skip_no_costs(n) for n in COST_SECTIONS] + [judge_snapshot(snap, held_policy), held_photos_reduced()]
 
 
 def held_photos_reduced() -> dict:
@@ -402,7 +410,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if a.reduced:
         try:
-            sections = reduced_sections(load_snapshot(a.snapshot))
+            sections = reduced_sections(load_snapshot(a.snapshot), a.held_policy)
         except (Exception, SystemExit) as e:  # noqa: BLE001
             sections = [skip_no_costs(n) for n in COST_SECTIONS] + [errored("snapshot_rules", e), held_photos_reduced()]
         return _finish(sections, a)
